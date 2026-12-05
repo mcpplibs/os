@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.9
+
+- **Where the user is (`locale`).** `locale::region()` is the region of the
+  user's locale, ISO 3166-1 alpha-2 in capitals: the first of `LC_ALL`,
+  `LC_MESSAGES` and `LANG` that names one, and on Windows the user's geographic
+  location before them. `locale::time_zone()` is the system's time zone as the
+  system names it: an IANA name from `TZ`, else from the zoneinfo file
+  `/etc/localtime` links to, else `/etc/timezone`; the zone's key on Windows.
+  Both are read without the network and without starting a program; an image
+  and a wasm module read what they can of the same. `region_of` and `zone_of`
+  read a locale's name and a TZ value or zoneinfo path. A program that chooses
+  a default by them states the choice and keeps an override: neither names
+  where the machine is, only what its user set (mcpp's download mirror).
+
 ## 0.4.8
 
 - **A link's own stamp (`fs::stamp_of(node, false)`).** With `resolve` false
