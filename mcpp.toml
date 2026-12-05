@@ -1,7 +1,7 @@
 [package]
 namespace   = "mcpplibs"
 name        = "os"
-version     = "0.4.8"
+version     = "0.4.9"
 description = "mcpplibs.os: a C++ operating-system library over openkal --- processes, files, environment, terminals, directories and local IPC, with compile-time platform constants and a few platform modules."
 license     = "Apache-2.0"
 authors     = ["mcpplibs"]
@@ -46,6 +46,11 @@ sources = ["src/*.cppm", "src/*.cpp"]
 # interrupt is src/emscripten/interrupt.cpp.
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/kal/interrupt.cpp"]
+
+# Where the user is (`locale'): the environment and the zoneinfo files on every
+# target but Windows, which answers from kernel32 (src/windows/locale.cpp).
+[target.'cfg(not(windows))'.build]
+sources = ["src/locale/system.cpp"]
 
 # The architecture of the build, as a constant beside the platform's.
 [target.'cfg(arch = "x86_64")'.build]
