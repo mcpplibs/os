@@ -18,10 +18,11 @@ name: CI
 # stand for itself in its tests' graph, which mcpp does from 2026.11.9.1; it also
 # resolves within the platform's version group (an earlier mcpp takes the newest
 # member of a range and then refuses it against the group), and checks/hosted's
-# platform, openkal-platform 0.32.2, needs 2026.11.17.1 or later. The ok images
+# platform, openkal-platform 0.32.3, needs 2026.11.17.1 or later. The ok images
 # (MCPP_PLATFORM) select openkal-platform 0.24 and its OpenKal 0.24
 # implementation, musl 0.28 and C++ runtime 0.19 group; checks/hosted selects
-# 0.32.2, the first group that holds the keyring's floors. The library
+# 0.32.3, the first group that holds the keyring's floors with a C library
+# whose macOS program exports nothing. The library
 # itself needs 2026.10.27.1 or later, the first that selects a platform
 # (SPEC-013). A dispatch may name a branch of mcpp instead (`mcpp_ref'), which
 # the latest released mcpp builds and which is then used.
@@ -407,13 +408,13 @@ jobs:
           done
           exit $failed
       # THE SAME IMAGE, A RUNNER THAT BINDS openkal.secret (0.4.10): okrun 0.7.4,
-      # the runner of openkal-platform 0.32.2. The image above was told there is
+      # the runner of openkal-platform 0.32.3. The image above was told there is
       # no store; through this runner it reaches the system's, a store of the
       # run's own on Linux (a private session bus with a scratch gnome-keyring)
       # and the CI machine's elsewhere, and keeps, reads and removes a secret.
       - name: The keyring through okrun 0.7.4
         env:
-          MCPP_PLATFORM: openkal-platform@0.32.2
+          MCPP_PLATFORM: openkal-platform@0.32.3
           OS_EXPECT_KEYRING: available
           OS_KEYRING_WRITES: '1'
         run: |
@@ -429,7 +430,7 @@ jobs:
           ( cd "$RUNNER_TEMP" && mcpp toolchain install --target "$t" )
           py=python3; command -v python3 > /dev/null 2>&1 && python3 -c '' 2>/dev/null || py=python
           okrun=$(cd "$RUNNER_TEMP" && mcpp self env --target "$t" --format json | $py -c 'import json,sys; print(json.load(sys.stdin)["data"]["runner"]["program"] or "")')
-          [ -n "$okrun" ] && [ "$okrun" != "$OKRUN" ] || { echo "::error::the runner of openkal-platform 0.32.2 was not located"; exit 1; }
+          [ -n "$okrun" ] && [ "$okrun" != "$OKRUN" ] || { echo "::error::the runner of openkal-platform 0.32.3 was not located"; exit 1; }
           "$okrun" "out/${{ matrix.arch }}/keyring_test.oke"
 
   # ── EMSCRIPTEN (`wasm32-emscripten`) ────────────────────────────────────────

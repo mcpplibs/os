@@ -53,10 +53,22 @@ under an account no other run names. `OS_EXPECT_KEYRING` pins what
 openkal-platform 0.24.4's runner, which binds no openkal.secret, and expect
 `not_supported` --- the image loads, and is told. The same `keyring_test.oke`
 then runs on each of the four hosts through okrun 0.7.4, the runner of
-openkal-platform 0.32.2, with `OS_KEYRING_WRITES=1` and `OS_EXPECT_KEYRING=available`:
+openkal-platform 0.32.3, with `OS_KEYRING_WRITES=1` and `OS_EXPECT_KEYRING=available`:
 one image, told there is no store by the old runner and keeping a secret through
-the new. The hosted rows build over openkal-platform 0.32.2, the first group
-that holds the floors.
+the new. The hosted rows build over openkal-platform 0.32.3, the first group
+that holds the floors (0.32.2) with a C library whose program on macOS exports
+nothing (0.32.3, openkal-musl 0.30.6).
+
+THE HOSTED ROW ON macOS FOUND A DEFECT BENEATH (2026-12-06). Over 0.32.2 the
+hosted `keyring_test` ended in openkal-musl's `__okm_get_tp` the moment it asked
+for the store: openkal-macos loads Security.framework to ask whether the
+keychain is locked, the framework sent a message through CoreAnalytics on a
+dispatch worker, and that thread's `operator new` was the program's (the loader
+coalesces weak definitions across images by name), so the C library's `malloc`
+ran on a thread it never started. Measured under lldb on the runner, then with
+`-no_exported_symbols` on the link: the test passes, writes included. The fix is
+the C library's link line (mcpplibs/openkal-musl, 0.30.6), so every program of
+the hosted arrangement on macOS has it, okrun among them.
 
 Measured before release (Linux, 2026-12-06): the native build against a private
 Secret Service; the same `keyring_test.oke` on okrun 0.7.3 (`not_supported`)
