@@ -114,11 +114,28 @@ jobs:
                    mcpp toolchain default "$spec" ;;
           esac
 
+      # THE SYSTEM'S STORE OF SECRETS, THE RUN'S OWN (0.4.10): on Linux a private
+      # session bus with a scratch gnome-keyring (openkal-linux's script), on
+      # macOS and Windows the runner's own, a machine that exists for the run.
+      # OS_KEYRING_WRITES=1 lets tests/keyring_test.cpp write into it, and makes
+      # a run without a store a failure.
+      - name: A store of secrets for the run
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
+              | sed -E "s/^export ([A-Z_]+)='?([^']*)'?$/\1=\2/" >> "$GITHUB_ENV"
+          fi
+          echo "OS_KEYRING_WRITES=1" >> "$GITHUB_ENV"
+
       - name: Tests
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -214,12 +231,29 @@ jobs:
             [ -f "checks/hosted/tests/$n" ] || { echo "::error::checks/hosted/tests has no $n"; exit 1; }
           done
 
+      # THE SYSTEM'S STORE OF SECRETS, THE RUN'S OWN (0.4.10): on Linux a private
+      # session bus with a scratch gnome-keyring (openkal-linux's script), on
+      # macOS and Windows the runner's own, a machine that exists for the run.
+      # OS_KEYRING_WRITES=1 lets tests/keyring_test.cpp write into it, and makes
+      # a run without a store a failure.
+      - name: A store of secrets for the run
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
+              | sed -E "s/^export ([A-Z_]+)='?([^']*)'?$/\1=\2/" >> "$GITHUB_ENV"
+          fi
+          echo "OS_KEYRING_WRITES=1" >> "$GITHUB_ENV"
+
       - name: Tests
         working-directory: checks/hosted
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" ${{ matrix.target }} 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -267,11 +301,16 @@ jobs:
             [ -n "$built" ] || { echo "::error::mcpp did not build"; exit 1; }
             echo "$(cd "$(dirname "$built")" && pwd)" >> "$GITHUB_PATH"
           fi
+      # The platform's runner here binds no openkal.secret (openkal-run 0.5.3,
+      # before openkal 0.26.2): the image imports it weakly, runs, and is told
+      # there is no store it can reach (src/openkal/keyring.cpp).
       - name: The suites, run here and built for the other architecture
+        env:
+          OS_EXPECT_KEYRING: not_supported
         run: |
           set -euo pipefail
           mcpp test --target x86_64-openkal 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not pass as an image"; exit 1; }
           done
           mcpp test --target aarch64-openkal --no-run
@@ -296,6 +335,8 @@ jobs:
       # openkal-run 0.5.3, whose okrun enters an image in its convention's
       # floating-point state.
       MCPP_PLATFORM: openkal-platform@0.24.4
+      # Its runner binds no openkal.secret (above).
+      OS_EXPECT_KEYRING: not_supported
     strategy:
       fail-fast: false
       matrix:
@@ -424,7 +465,7 @@ jobs:
         run: |
           set -euo pipefail
           mcpp test --target wasm32-emscripten --profile '${{ matrix.profile }}' 2>&1 | tee tests.log
-          for name in platform_test fs_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test; do
+          for name in platform_test fs_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
       - name: The compile-time constants of Emscripten (R3)

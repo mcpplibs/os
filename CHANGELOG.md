@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.10
+
+- **A secret the system keeps for the user (`keyring`).** `keyring::available()`
+  is the store the system keeps the user's credentials in --- Keychain,
+  Credential Manager, the Secret Service of the session --- or why there is
+  none: `not_found` (no store this session: no session bus, no Secret Service,
+  a logon that keeps no credentials), `again` (it needs a person first: locked),
+  `permission`, `not_supported` (no store this program can reach: Emscripten, or
+  an ok image whose loader binds no openkal.secret). `put`, `get` and `remove`
+  name a secret by a service and an account; its bytes are not interpreted, and
+  1024 of them are kept everywhere. Nothing waits for a person: where the store
+  would ask one, the answer is `again` and nothing changes. `get` returns a
+  `secret` that is moved and never copied, and is overwritten when destroyed.
+  Over openkal.secret (openkal 0.26.2): a native build names the
+  implementation's calls, so its floors rise to openkal-linux 0.27.4,
+  openkal-macos 0.24.3 and openkal-windows 0.23.3; an ok image imports them
+  weakly and runs on a loader without them.
+
 ## 0.4.9
 
 - **Where the user is (`locale`).** `locale::region()` is the region of the

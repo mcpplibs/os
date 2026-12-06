@@ -144,6 +144,7 @@ at a time). `windows::console_text_code_page()` and
 | `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), memory and the memory available now, processors (logical, physical, of differing speed), the processor's model |
 | `mcpplibs.os.locale` | where the user is, as the system states it: the region of the user's locale (`region`, `region_of`) and the system's time zone (`time_zone`, `zone_of`), read without the network or a started program |
 | `mcpplibs.os.random` | bytes from the system's source of unpredictable bytes; `hex` |
+| `mcpplibs.os.keyring` | a secret the system keeps for the user (Keychain, Credential Manager, the Secret Service): `available` (the store, or why there is none: no store this session, locked, refused, or none this program can reach), `put`, `get` (a `secret` that is moved, never copied, and overwritten when destroyed), `remove`; nobody is waited for (openkal.secret, 0.4.10) |
 | `mcpplibs.os.library` | shared libraries at run time: `open` (a path or a name the system searches for), `loaded` (one the process has, without loading it), a handle's `symbol` / `function<F>`, `process_symbol` (as the loader resolves one), `suffix` |
 | `mcpplibs.os.linux` / `.macos` / `.windows` / `.posix` | platform modules: declared on every target, defined on their own and, where an image can answer, in an image; the system's object models, through which its services that are not functions are reached: `windows::com` (COM and the Windows Runtime) and `macos::objc` (the Objective-C runtime) |
 
