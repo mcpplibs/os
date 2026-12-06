@@ -51,7 +51,12 @@ whole (text, a zero byte and 0xff, empty, 1024 bytes), replaced and removed
 under an account no other run names. `OS_EXPECT_KEYRING` pins what
 `available()` answers where a run knows it: the image rows run on
 openkal-platform 0.24.4's runner, which binds no openkal.secret, and expect
-`not_supported` --- the image loads, and is told.
+`not_supported` --- the image loads, and is told. The same `keyring_test.oke`
+then runs on each of the four hosts through okrun 0.7.4, the runner of
+openkal-platform 0.32.2, with `OS_KEYRING_WRITES=1` and `OS_EXPECT_KEYRING=available`:
+one image, told there is no store by the old runner and keeping a secret through
+the new. The hosted rows build over openkal-platform 0.32.2, the first group
+that holds the floors.
 
 Measured before release (Linux, 2026-12-06): the native build against a private
 Secret Service; the same `keyring_test.oke` on okrun 0.7.3 (`not_supported`)

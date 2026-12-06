@@ -12,8 +12,10 @@ version = "0.1.0"
 [dependencies]
 os = { path = "../.." }
 
+# 0.32.2 (os 0.4.10): the first group that holds the keyring's floors,
+# openkal-linux 0.27.4, openkal-macos 0.24.3 and openkal-windows 0.23.3.
 [target.'cfg(any(linux, macos, windows))']
-platform = "openkal-platform@0.24.4"
+platform = "openkal-platform@0.32.2"
 
 # The tests are the package's own, each reached by an include from
 # tests/<name>.cpp here (a test program is a file of the package that runs it).
