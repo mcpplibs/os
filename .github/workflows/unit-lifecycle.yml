@@ -16,10 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The released group the package names (0.4.10: openkal 0.26.2 with
+        # openkal-linux 0.27.4, openkal-macos 0.24.3 and openkal-windows 0.23.3,
+        # the first that provide openkal.secret, which src/kal/keyring.cpp names).
         include:
-          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 225c545f8353570c277ebe79d0bb47b882826bca }
-          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: 3b9686e9260f4a14169602c865751eea2af5f9e0 }
-          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: 9e8f5ab1c1202bf6a46929e82bec77e2667db730 }
+          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 41196cd49780dcde9dd3949efed5954c24adf2ff }
+          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: 056bfea2d57ff3056ff192a8d9c68ac9be8b1280 }
+          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: 95ab392a636ae4f040b2ef6c7d3ceeebf74efcaa }
     defaults:
       run:
         shell: bash
@@ -29,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: mcpplibs/openkal
-          ref: c17bc255b9672325a726f0afa69f15f20c766b73
+          ref: 616962d339b77773811a02e22562ce24e41a5573
           path: deps/openkal
       - uses: actions/checkout@v4
         with:
