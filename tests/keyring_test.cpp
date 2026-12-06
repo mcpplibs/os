@@ -74,6 +74,7 @@ UTest keyring_tests{"keyring", [] {
         expect(!keyring::put(k, "x") && keyring::put(k, "x").error().code == c);
         expect(!keyring::get(k) && keyring::get(k).error().code == c);
         expect(!keyring::remove(k) && keyring::remove(k).error().code == c);
+        expect(!keyring::length(k) && keyring::length(k).error().code == c);
     };
 
     "a secret is kept, read back whole, replaced and removed"_test = [] {
@@ -102,6 +103,8 @@ UTest keyring_tests{"keyring", [] {
         expect(keyring::put(k, large).has_value()) << "1024 bytes are kept on every system";
         got = keyring::get(k);
         expect(got && got->view() == large) << "and read back whole";
+        const auto n = keyring::length(k);
+        expect(n && *n == large.size()) << "its length is read without the secret";
 
         // A secret moves and is not copied.
         keyring::secret moved = std::move(*got);
@@ -110,6 +113,8 @@ UTest keyring_tests{"keyring", [] {
         expect(keyring::remove(k).has_value()) << "the secret is removed";
         const auto gone = keyring::get(k);
         expect(!gone && gone.error().code == os::errc::not_found) << "and is not found";
+        const auto none = keyring::length(k);
+        expect(!none && none.error().code == os::errc::not_found) << "nor is its length";
         const auto again = keyring::remove(k);
         expect(!again && again.error().code == os::errc::not_found) << "a second removal finds nothing";
     };

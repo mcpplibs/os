@@ -104,6 +104,14 @@ result<secret> get(const key& k) {
     return std::unexpected(error{ errc::again, about("reading the secret of", k) + " (it changed while it was read)", 0 });
 }
 
+result<std::size_t> length(const key& k) {
+    const opened o;
+    if (o.rc != kOk) return std::unexpected(none(o.rc));
+    const std::intptr_t n = detail::get(o.handle, k, nullptr, 0);
+    if (n < 0) return std::unexpected(from_kal(static_cast<int>(-n), about("reading the length of the secret of", k)));
+    return static_cast<std::size_t>(n);
+}
+
 result<void> remove(const key& k) {
     const opened o;
     if (o.rc != kOk) return std::unexpected(none(o.rc));

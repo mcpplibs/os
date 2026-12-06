@@ -9,7 +9,8 @@
   a logon that keeps no credentials), `again` (it needs a person first: locked),
   `permission`, `not_supported` (no store this program can reach: Emscripten, or
   an ok image whose loader binds no openkal.secret). `put`, `get` and `remove`
-  name a secret by a service and an account; its bytes are not interpreted, and
+  name a secret by a service and an account (`length` says whether one has a
+  secret without reading it); its bytes are not interpreted, and
   1024 of them are kept everywhere. Nothing waits for a person: where the store
   would ask one, the answer is `again` and nothing changes. `get` returns a
   `secret` that is moved and never copied, and is overwritten when destroyed.

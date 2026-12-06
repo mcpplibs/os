@@ -89,6 +89,11 @@ result<void> put(const key& k, std::string_view secret);
 // The secret under `k'; errc::not_found when there is none.
 result<secret> get(const key& k);
 
+// The length of the secret under `k', without receiving it: whether a name
+// has a secret, for a program that only reports it; errc::not_found when there
+// is none.
+result<std::size_t> length(const key& k);
+
 // Removes the secret under `k'; errc::not_found when there is none.
 result<void> remove(const key& k);
 
