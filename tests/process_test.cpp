@@ -174,6 +174,18 @@ int run_errand(std::string_view errand) {
         (void)os::stdio::write_error("tail");
         return 0;
     }
+    if (errand == "token") {
+        // A wait that only the request can end, woken by the token at once.
+        const auto stop = os::interrupt::token();
+        (void)os::stdio::write_output("armed\n");
+        std::mutex m;
+        std::condition_variable_any cv;
+        std::unique_lock lock(m);
+        (void)cv.wait_for(lock, stop, std::chrono::seconds(20), [] { return false; });
+        if (!stop.stop_requested()) return 4;
+        (void)os::stdio::write_output("woken\n");
+        return 5;
+    }
     if (errand == "interrupt") {
         (void)os::stdio::write_output(os::interrupt::available() ? "armed\n" : "none\n");
         os::interrupt::wait(std::chrono::seconds(20));
@@ -407,6 +419,20 @@ UTest process_tests{"process", [] {
             } else {
                 expect(st && st->by_environment) << "and ends as the request would have ended it";
             }
+        }
+    }
+    if (os::interrupt::available() && os::is_posix) {
+        auto o = copy("token");
+        auto p = os::process::process::spawn(o);
+        if (p) {
+            auto first = p->read_output();
+            expect(first && first->starts_with("armed")) << "a program takes its stop token";
+            p->terminate();
+            std::string rest;
+            for (;;) { auto c = p->read_output(); if (!c || c->empty()) break; rest += *c; }
+            auto st = p->wait();
+            expect(rest.find("woken") != std::string::npos && st && st->code == 5 && !st->by_environment)
+                << "a request to end wakes a wait on the token at once, and the program finishes as it chooses";
         }
     }
     {

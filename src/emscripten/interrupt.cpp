@@ -17,6 +17,11 @@ bool wait(std::optional<std::chrono::milliseconds> timeout) {
     return false;
 }
 
+std::stop_token token() {
+    static std::stop_source source;   // never asked: no request arrives here
+    return source.get_token();
+}
+
 void end_as_requested() {}
 
 void end_as_output_closed() { sys::end_as_output_closed(); }

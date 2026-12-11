@@ -49,6 +49,23 @@ bool wait(std::optional<std::chrono::milliseconds> timeout) {
     return true;
 }
 
+// One waiter, blocked on the word itself until a request arrives, asks the
+// program's source to stop. It is left to run with the program: joined at exit
+// it would wait for a request that may never come.
+std::stop_token token() {
+    static std::stop_source source;
+    static const bool watching = [] {
+        if (word() == nullptr) return false;
+        std::thread([] {
+            (void)wait(std::nullopt);
+            source.request_stop();
+        }).detach();
+        return true;
+    }();
+    (void)watching;
+    return source.get_token();
+}
+
 void end_as_requested() {
     if (!requested()) return;
     kal_process_end_as_requested();
