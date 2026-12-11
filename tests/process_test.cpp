@@ -253,6 +253,35 @@ UTest process_tests{"process", [] {
         }
     }
     {
+        // 0.4.11 (openkal 0.27): a program without a controlling terminal, and the
+        // terminal's foreground. A system that has neither says not_supported.
+        auto o = copy("say");
+        o.in = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        o.no_terminal = true;
+        auto r = os::process::run(o);
+        if (!r && r.error().code == os::errc::not_supported) {
+            expect(true) << "this system starts no program without a controlling terminal";
+        } else {
+            expect(r && r->out == "said") << "a program started without a controlling terminal runs";
+            o.own_unit = true;
+            o.foreground = true;
+            r = os::process::run(o);
+            expect(!r && r.error().code == os::errc::invalid)
+                << "and does not also hold a terminal's foreground";
+        }
+        auto f = copy("say");
+        f.foreground = true;
+        auto g = os::process::run(f);
+        expect(!g && (g.error().code == os::errc::invalid || g.error().code == os::errc::not_supported))
+            << "a foreground asked for without a unit is refused";
+        if (!os::terminal::interactive(os::terminal::stream::in)) {
+            auto t = os::process::take_foreground();
+            expect(!t && (t.error().code == os::errc::invalid || t.error().code == os::errc::not_supported))
+                << "no foreground is taken back for an input that is not a terminal";
+        }
+    }
+    {
         // 0.2.1: a run with bounds keeps at most its limits, reads the rest and drops it.
         os::process::bounds limits;
         limits.out_limit = 10000;

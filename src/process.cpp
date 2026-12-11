@@ -403,6 +403,8 @@ result<process> process::spawn(const spawn_options& o) {
                    (bind ? kal::process::bound_lifetime_flag.bits : kal_uintptr{ 0 })
                    | (o.one_string ? kal::process::one_string_flag.bits : kal_uintptr{ 0 })
                    | (o.confine ? kal::process::confine_flag.bits : kal_uintptr{ 0 })
+                   | (o.foreground ? kal::process::foreground_flag.bits : kal_uintptr{ 0 })
+                   | (o.no_terminal ? kal::process::no_terminal_flag.bits : kal_uintptr{ 0 })
                    | preference | null_at };
     std::unique_lock<std::mutex> admission;
     if (o.declared_unit) {
@@ -417,6 +419,17 @@ result<process> process::spawn(const spawn_options& o) {
     const bool unit = o.own_unit && (props & kal::process::job.bits) != 0;
     if (unit) how.job = &job;
     else if (s->declared) how.job = &s->declared->job;
+    // A TERMINAL'S FOREGROUND, AND NONE (openkal 0.27): asked of a system that
+    // cannot is refused rather than ignored; the foreground needs a unit.
+    if (o.foreground && (props & kal::process::foreground.bits) == 0)
+        return fail_streams(error{ errc::not_supported, std::format(
+            "starting {}: this system cannot give a program the terminal's foreground", fs::generic_utf8(program)) });
+    if (o.no_terminal && (props & kal::process::no_terminal.bits) == 0)
+        return fail_streams(error{ errc::not_supported, std::format(
+            "starting {}: this system cannot start a program without a controlling terminal", fs::generic_utf8(program)) });
+    if (o.foreground && how.job == nullptr)
+        return fail_streams(error{ errc::invalid, std::format(
+            "starting {}: the terminal's foreground is given to a unit, and none was asked for", fs::generic_utf8(program)) });
     const kal_spawn_streams streams{ child_in, child_out, child_err };
 
     const int rc = kal_process_spawn(&how, where->relative.data(), where->relative.size(),
@@ -704,6 +717,14 @@ result<program> self() {
 }
 
 result<usage> resources(of who) { return sys::resources(who); }
+
+result<void> take_foreground() {
+    if ((kal_process_props() & kal::process::foreground.bits) == 0)
+        return std::unexpected(error{ errc::not_supported, "this system has no terminal foreground to take back" });
+    if (const int rc = kal_process_job_foreground(kal_stdin(), nullptr); rc != kal_ok)
+        return std::unexpected(from_kal(rc, "taking the terminal's foreground back"));
+    return {};
+}
 
 result<program_info> describe(std::uint64_t id) {
     kal_process p{};
