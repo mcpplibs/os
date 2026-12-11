@@ -122,10 +122,16 @@ UTest channel_test{"channel", [] {
         << "messages arrive whole, an empty one too, in the order sent";
 
     // A message larger than the first room the receiver offers.
+    // Sent while the other end receives, as a program does: a send may wait for
+    // the reader where the system holds less than a message.
     const std::string big(lim ? std::min<std::size_t>(lim->bytes, 60000) : 4096, 'x');
-    expect(b.send(big).has_value());
-    auto mb = a.receive();
-    expect(mb && mb->bytes == big) << "a large message is received whole";
+    bool sent = false;
+    {
+        std::jthread sender([&] { sent = b.send(big).has_value(); });
+        auto mb = a.receive();
+        expect(mb && mb->bytes == big) << "a large message is received whole";
+    }
+    expect(sent) << "and was sent";
 
     // A channel and a stream carried with the bytes.
     auto inner = channel::endpoint::pair();
