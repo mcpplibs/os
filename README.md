@@ -135,7 +135,7 @@ foreground back once it has ended --- never from a unit that still has a member.
 `spawn_options::no_terminal` starts a program without a controlling terminal, so a
 question it would ask a person fails at once instead of waiting where nobody answers;
 a terminal among its streams, the foreground beside it and a declared unit that has
-members are refused. Both are openkal 0.27 (clauses 7.20, 7.21); a system that cannot
+members are refused. Both are openkal 0.26.3 (clauses 7.20, 7.21); a system that cannot
 do them says `errc::not_supported`.
 
 ## Modules

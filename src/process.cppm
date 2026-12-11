@@ -149,7 +149,7 @@ struct spawn_options {
     // its owner if the owner is a member.
     owned_unit* declared_unit = nullptr;
     // The program's unit holds the foreground of its terminal from its first
-    // instruction, where this program holds it (0.4.11, openkal 0.27, clause
+    // instruction, where this program holds it (0.4.11, openkal 0.26.3, clause
     // 7.20): a program run in a unit of its own --- to be ended whole --- is not
     // stopped the first time it reads the terminal. It needs a unit (`own_unit'
     // or `declared_unit'); errc::invalid without one. `take_foreground' takes it
@@ -158,18 +158,18 @@ struct spawn_options {
     bool foreground = false;
     // The program has no controlling terminal: a question it would ask a person
     // fails at once instead of waiting where nobody answers (0.4.11, openkal
-    // 0.27, clause 7.21). errc::invalid with a terminal among its streams (give
+    // 0.26.3, clause 7.21). errc::invalid with a terminal among its streams (give
     // it the null device or pipes), with `foreground', and with a declared unit
     // that has members; errc::not_supported where the system cannot start one so.
     bool no_terminal = false;
 };
 
 // Takes the foreground of this program's terminal back once the program given
-// it (`spawn_options::foreground') has ended (0.4.11, openkal 0.27). Never from
+// it (`spawn_options::foreground') has ended (0.4.11, openkal 0.26.3). Never from
 // a program that is running: errc::permission while the unit holding it has a
 // member, as for a program in the background of the terminal --- and the program
 // given it counts until its `process' is destroyed or detached, so take it back
-// after that (openkal 0.27, clause 7.20); nothing happens
+// after that (openkal 0.26.3, clause 7.20); nothing happens
 // where this program holds it already. errc::invalid where this program's input
 // is not a terminal; errc::not_supported where the system has no such act.
 result<void> take_foreground();

@@ -419,7 +419,7 @@ result<process> process::spawn(const spawn_options& o) {
     const bool unit = o.own_unit && (props & kal::process::job.bits) != 0;
     if (unit) how.job = &job;
     else if (s->declared) how.job = &s->declared->job;
-    // A TERMINAL'S FOREGROUND, AND NONE (openkal 0.27): asked of a system that
+    // A TERMINAL'S FOREGROUND, AND NONE (openkal 0.26.3): asked of a system that
     // cannot is refused rather than ignored; the foreground needs a unit.
     if (o.foreground && (props & kal::process::foreground.bits) == 0)
         return fail_streams(error{ errc::not_supported, std::format(

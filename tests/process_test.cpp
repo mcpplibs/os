@@ -253,7 +253,7 @@ UTest process_tests{"process", [] {
         }
     }
     {
-        // 0.4.11 (openkal 0.27): a program without a controlling terminal, and the
+        // 0.4.11 (openkal 0.26.3): a program without a controlling terminal, and the
         // terminal's foreground. A system that has neither says not_supported.
         auto o = copy("say");
         o.in = os::process::stdio::null;
