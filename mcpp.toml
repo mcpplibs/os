@@ -12,7 +12,7 @@ repo        = "https://github.com/mcpplibs/os"
 # own C and C++ runtime. A program that wants the standalone arrangement, or
 # the image arrangement of `<arch>-openkal`, selects it in its own manifest.
 [dependencies]
-openkal = ">=0.24.0, <0.27.0"
+openkal = ">=0.24.0, <0.28.0"
 
 # THE FLOORS ARE THE SYSTEM'S STORE OF SECRETS (0.4.10, `keyring'): the first
 # release of each implementation that provides openkal.secret (openkal 0.26.2),
@@ -20,7 +20,7 @@ openkal = ">=0.24.0, <0.27.0"
 # imports the interface weakly (src/openkal/keyring.cpp), so the openkal above
 # stays the range its platform's version group may hold.
 [target.linux.dependencies]
-openkal-linux = ">=0.27.4, <0.28.0"
+openkal-linux = ">=0.27.4, <0.29.0"
 
 [target.macos.dependencies]
 openkal-macos = ">=0.24.3, <0.25.0"
