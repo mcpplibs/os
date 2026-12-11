@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
@@ -247,7 +247,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
@@ -424,7 +424,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
