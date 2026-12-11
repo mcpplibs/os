@@ -41,8 +41,10 @@ on:
 env:
   MCPP_SOURCE_REF: ${{ github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF || '' }}
   # 2026.11.3.1: the std module compiled with the platform's words (openkal-platform 0.23.0's
-  # `-fcf-protection=full` refused every `import std` of an earlier mcpp's).
-  MCPP_INSTALL: ${{ (github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF) && 'mcpp' || 'mcpp@2026.11.27.1' }}
+  # `-fcf-protection=full` refused every `import std` of an earlier mcpp's). 2026.12.12.1: a
+  # tool of the platform's version group (okld, okrun) is built with the group (mcpp#1075), so
+  # the ok images' tools of mcpp's default platform build over openkal 0.26.3 in the index.
+  MCPP_INSTALL: ${{ (github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF) && 'mcpp' || 'mcpp@2026.12.12.1' }}
   XLINGS_VERSION: v2026.10.26.1
   XLINGS_NON_INTERACTIVE: '1'
 
