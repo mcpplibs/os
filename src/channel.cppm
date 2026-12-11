@@ -15,6 +15,11 @@
 //   // in the started program
 //   auto ch = channel::endpoint::from_input();
 //
+//   // a service reached by a name in a directory both hold
+//   auto l = channel::listener::listen(dir, "service");
+//   auto c = channel::endpoint::connect(dir, "service");   // in another program
+//   auto peer = l->accept();
+//
 // WHAT IT IS FOR. A protocol between programs passes handles as well as bytes:
 // the terminal a session hands to whoever joins it, a buffer, a further channel.
 // This is the mechanism and nothing of any protocol: what a message means is the
@@ -100,6 +105,10 @@ public:
     // starter placed there (`process::spawn_options::input_channel').
     // errc::invalid where the input is not one; the input is not read again.
     static result<endpoint> from_input();
+    // The end of a channel whose other end a `listener' at `name' in `directory'
+    // accepts; a message sent before it is accepted waits for it.
+    // errc::not_found where nothing listens there.
+    static result<endpoint> connect(const std::filesystem::path& directory, std::string_view name);
 
     endpoint() noexcept = default;
     endpoint(endpoint&& other) noexcept
@@ -130,6 +139,35 @@ private:
     bool held_ = false;
 };
 
+// A CHANNEL REACHED BY A NAME in a directory (openkal 0.26.3): whoever can
+// reach the directory can connect, so a service's directory is what is granted.
+// A server that must stop waiting in `accept' connects to its own name.
+class listener {
+public:
+    // At `name' in `directory'. A name left behind by a listener that has
+    // ended --- nothing answers at it --- is removed and taken; one in use is
+    // errc::exists.
+    static result<listener> listen(const std::filesystem::path& directory, std::string_view name);
+    listener() noexcept = default;
+    listener(listener&& other) noexcept
+        : h_(std::exchange(other.h_, 0)), held_(std::exchange(other.held_, false)), where_(std::move(other.where_)) {}
+    listener& operator=(listener&& other) noexcept;
+    listener(const listener&) = delete;
+    listener& operator=(const listener&) = delete;
+    // Closed, and the name removed.
+    ~listener() { close(); }
+    // The next program that connected, waiting for one.
+    result<endpoint> accept();
+    void close() noexcept;
+    explicit operator bool() const noexcept { return held_; }
+    const std::filesystem::path& where() const noexcept { return where_; }
+
+private:
+    std::uintptr_t h_ = 0;
+    bool held_ = false;
+    std::filesystem::path where_;
+};
+
 }  // namespace mcpplibs::os::channel
 
 // THE CALLS OF EACH TARGET (src/kal/channel.cpp on a system, src/openkal on an
@@ -155,6 +193,10 @@ int receive(std::uintptr_t c, void* bytes, std::size_t room, std::size_t& len, c
 void close(std::uintptr_t c) noexcept;
 int limits(std::size_t& bytes, std::size_t& handles);
 int adopt_input(std::uintptr_t& c);
+int listen_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& l);
+int accept(std::uintptr_t l, std::uintptr_t& c);
+int connect_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& c);
+void close_listener(std::uintptr_t l) noexcept;
 // The streams and the handles of other kinds (openkal.stream, openkal.process, openkal.fs).
 int pipe(std::uintptr_t& read, std::uintptr_t& write);
 void close_stream(std::uintptr_t s) noexcept;

@@ -20,6 +20,14 @@ void kal_channel_close(okos_channel c) __attribute__((weak));
 int  kal_channel_limits(__UINTPTR_TYPE__* bytes, __UINTPTR_TYPE__* handles) __attribute__((weak));
 okos_stream kal_channel_stream(okos_channel c) __attribute__((weak));
 int  kal_channel_adopt(okos_stream s, okos_channel* out) __attribute__((weak));
+struct okos_channel_listener { __UINTPTR_TYPE__ h; };
+struct okos_dir { __UINTPTR_TYPE__ h; };
+int  kal_channel_listen_at(okos_dir base, const char* name, __UINTPTR_TYPE__ len, okos_channel_listener* out)
+    __attribute__((weak));
+int  kal_channel_accept(okos_channel_listener l, okos_channel* out) __attribute__((weak));
+int  kal_channel_connect_at(okos_dir base, const char* name, __UINTPTR_TYPE__ len, okos_channel* out)
+    __attribute__((weak));
+void kal_channel_listener_close(okos_channel_listener l) __attribute__((weak));
 }
 
 module mcpplibs.os.channel;
@@ -86,6 +94,41 @@ int adopt_input(std::uintptr_t& c) {
     const int rc = kal_channel_adopt(okos_stream{ kal_stdin().h }, &out);
     if (rc == 0) c = out.h;
     return rc;
+}
+
+// The rendezvous by a name, bound apart from the pair: a loader of an earlier
+// 0.26.3 build may bind the pair without it.
+bool named() noexcept {
+    return bound() && kal_channel_listen_at != nullptr && kal_channel_accept != nullptr &&
+           kal_channel_connect_at != nullptr && kal_channel_listener_close != nullptr;
+}
+
+int listen_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& l) {
+    if (!named()) return kNotSupported;
+    okos_channel_listener out{};
+    const int rc = kal_channel_listen_at(okos_dir{ dir }, name.data(), name.size(), &out);
+    if (rc == 0) l = out.h;
+    return rc;
+}
+
+int accept(std::uintptr_t l, std::uintptr_t& c) {
+    if (!named()) return kNotSupported;
+    okos_channel out{};
+    const int rc = kal_channel_accept(okos_channel_listener{ l }, &out);
+    if (rc == 0) c = out.h;
+    return rc;
+}
+
+int connect_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& c) {
+    if (!named()) return kNotSupported;
+    okos_channel out{};
+    const int rc = kal_channel_connect_at(okos_dir{ dir }, name.data(), name.size(), &out);
+    if (rc == 0) c = out.h;
+    return rc;
+}
+
+void close_listener(std::uintptr_t l) noexcept {
+    if (named()) kal_channel_listener_close(okos_channel_listener{ l });
 }
 
 std::uintptr_t stream_of(const endpoint& e) noexcept {

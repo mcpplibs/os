@@ -3,7 +3,9 @@ module mcpplibs.os.channel;
 import std;
 import openkal.types;
 import openkal.stream;
+import openkal.fs;
 import mcpplibs.os.error;
+import mcpplibs.os.fs;
 
 namespace mcpplibs::os::channel {
 
@@ -17,6 +19,32 @@ error none(int rc, std::string_view what) {
                       std::format("{} (this program's openkal has no openkal.channel: a target without one, "
                                   "or a loader older than openkal 0.26.3)", what), rc };
     return from_kal(rc, what);
+}
+
+// The directory, opened, for a name to be bound or reached in it.
+struct place {
+    kal_dir dir{};
+    bool owned = false;
+    std::string doing;
+    place() = default;
+    place(const place&) = delete;
+    place& operator=(const place&) = delete;
+    place(place&& o) noexcept : dir(o.dir), owned(std::exchange(o.owned, false)), doing(std::move(o.doing)) {}
+    ~place() { if (owned) kal_fs_close_dir(dir); }
+};
+
+result<place> directory_of(const std::filesystem::path& d, std::string_view name, std::string_view verb) {
+    place p;
+    p.doing = std::format("{} the channel {} in {}", verb, name, fs::generic_utf8(d));
+    auto l = fs::locate(d);
+    if (!l) return std::unexpected(error{ errc::not_found, p.doing + ": beneath no directory this program was given" });
+    p.dir = kal_dir{ static_cast<kal_uintptr>(l->directory) };
+    if (l->relative != ".") {
+        if (const int rc = kal_fs_open_dir(p.dir, l->relative.data(), l->relative.size(), &p.dir); rc != kal_ok)
+            return std::unexpected(from_kal(rc, p.doing));
+        p.owned = true;
+    }
+    return p;
 }
 
 }  // namespace
@@ -91,6 +119,14 @@ result<endpoint> endpoint::from_input() {
     return endpoint::adopt(c);
 }
 
+result<endpoint> endpoint::connect(const std::filesystem::path& directory, std::string_view name) {
+    auto p = directory_of(directory, name, "connecting to");
+    if (!p) return std::unexpected(p.error());
+    std::uintptr_t c = 0;
+    if (const int rc = detail::connect_at(p->dir.h, name, c); rc != kal_ok) return std::unexpected(none(rc, p->doing));
+    return endpoint::adopt(c);
+}
+
 endpoint& endpoint::operator=(endpoint&& other) noexcept {
     if (this != &other) {
         close();
@@ -152,6 +188,58 @@ void endpoint::close() noexcept {
     if (held_) detail::close(h_);
     held_ = false;
     h_ = 0;
+}
+
+// --- listener --------------------------------------------------------------
+
+result<listener> listener::listen(const std::filesystem::path& directory, std::string_view name) {
+    auto p = directory_of(directory, name, "listening at");
+    if (!p) return std::unexpected(p.error());
+    std::uintptr_t l = 0;
+    int rc = detail::listen_at(p->dir.h, name, l);
+    if (rc == kal_err_exists) {
+        // Left behind, or in use: in use answers a connection.
+        std::uintptr_t probe = 0;
+        if (detail::connect_at(p->dir.h, name, probe) == kal_ok) {
+            detail::close(probe);
+        } else {
+            kal_fs_remove(p->dir, name.data(), name.size());
+            rc = detail::listen_at(p->dir.h, name, l);
+        }
+    }
+    if (rc != kal_ok) return std::unexpected(none(rc, p->doing));
+    listener out;
+    out.h_ = l;
+    out.held_ = true;
+    out.where_ = directory / fs::from_utf8(name);
+    return out;
+}
+
+listener& listener::operator=(listener&& other) noexcept {
+    if (this != &other) {
+        close();
+        h_ = std::exchange(other.h_, 0);
+        held_ = std::exchange(other.held_, false);
+        where_ = std::move(other.where_);
+    }
+    return *this;
+}
+
+result<endpoint> listener::accept() {
+    if (!held_) return std::unexpected(error{ errc::closed, "accepting on a closed channel listener" });
+    std::uintptr_t c = 0;
+    if (const int rc = detail::accept(h_, c); rc != kal_ok)
+        return std::unexpected(none(rc, std::format("accepting at {}", fs::generic_utf8(where_))));
+    return endpoint::adopt(c);
+}
+
+void listener::close() noexcept {
+    if (!held_) return;
+    detail::close_listener(h_);
+    held_ = false;
+    h_ = 0;
+    if (auto l = fs::locate(where_))
+        kal_fs_remove(kal_dir{ static_cast<kal_uintptr>(l->directory) }, l->relative.data(), l->relative.size());
 }
 
 }  // namespace mcpplibs::os::channel

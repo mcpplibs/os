@@ -57,6 +57,29 @@ int adopt_input(std::uintptr_t& c) {
     return rc;
 }
 
+int listen_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& l) {
+    kal_channel_listener out{};
+    const int rc = kal_channel_listen_at(kal_dir{ dir }, name.data(), name.size(), &out);
+    if (rc == kal_ok) l = out.h;
+    return rc;
+}
+
+int accept(std::uintptr_t l, std::uintptr_t& c) {
+    kal_channel out{};
+    const int rc = kal_channel_accept(kal_channel_listener{ l }, &out);
+    if (rc == kal_ok) c = out.h;
+    return rc;
+}
+
+int connect_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& c) {
+    kal_channel out{};
+    const int rc = kal_channel_connect_at(kal_dir{ dir }, name.data(), name.size(), &out);
+    if (rc == kal_ok) c = out.h;
+    return rc;
+}
+
+void close_listener(std::uintptr_t l) noexcept { kal_channel_listener_close(kal_channel_listener{ l }); }
+
 std::uintptr_t stream_of(const endpoint& e) noexcept {
     return e ? kal_channel_stream(as_channel(e.handle())).h : 0;
 }

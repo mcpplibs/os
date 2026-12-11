@@ -18,6 +18,10 @@ int receive(std::uintptr_t, void*, std::size_t, std::size_t&, carried*, std::siz
 void close(std::uintptr_t) noexcept {}
 int limits(std::size_t&, std::size_t&) { return kNotSupported; }
 int adopt_input(std::uintptr_t&) { return kNotSupported; }
+int listen_at(std::uintptr_t, std::string_view, std::uintptr_t&) { return kNotSupported; }
+int accept(std::uintptr_t, std::uintptr_t&) { return kNotSupported; }
+int connect_at(std::uintptr_t, std::string_view, std::uintptr_t&) { return kNotSupported; }
+void close_listener(std::uintptr_t) noexcept {}
 std::uintptr_t stream_of(const endpoint&) noexcept { return 0; }
 int pipe(std::uintptr_t&, std::uintptr_t&) { return kNotSupported; }
 void close_stream(std::uintptr_t) noexcept {}

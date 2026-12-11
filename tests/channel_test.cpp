@@ -24,6 +24,82 @@ child channel_child{"channel-echo", [](std::vector<std::string>) {
     }
 }};
 
+// A program that reaches a service by its name: connects, says who it is,
+// and ends when the service answers.
+child channel_connect_child{"channel-connect", [](std::vector<std::string> args) {
+    if (args.size() != 1) return 2;
+    auto ch = channel::endpoint::connect(args[0], "svc");
+    if (!ch) return 3;
+    if (!ch->send("joined")) return 4;
+    auto m = ch->receive();
+    return m && m->bytes == "welcome" ? 0 : 5;
+}};
+
+UTest channel_rendezvous_test{"channel_rendezvous", [] {
+    if (!channel::available()) return;
+    const auto dir = std::filesystem::temp_directory_path() / std::format("mcpplibs-os-rv-{}", os::process::self()->id);
+    std::filesystem::create_directories(dir);
+    {
+        auto none = channel::endpoint::connect(dir, "svc");
+        expect(!none && none.error().code == os::errc::not_found) << "nothing listening at a name is not_found";
+        auto l = channel::listener::listen(dir, "svc");
+        if (!l && l.error().code == os::errc::not_supported) {
+            expect(true) << "this directory holds no local endpoint";
+            return;
+        }
+        expect(l.has_value()) << "a listener at a name" << (l ? "" : ": " + l.error().message());
+        if (!l) return;
+        auto c = channel::endpoint::connect(dir, "svc");
+        expect(c.has_value()) << "a connection at the name";
+        auto pipe = channel::stream::pipe();
+        if (c && pipe) {
+            const channel::stream* streams[] = { &pipe->first };
+            expect(c->send("before", {}, streams).has_value()) << "a message is sent before it is accepted";
+            pipe->first.close();
+            auto s = l->accept();
+            expect(s.has_value()) << "and the listener accepts";
+            if (s) {
+                auto m = s->receive();
+                expect(m && m->bytes == "before" && m->streams.size() == 1) << "and receives it with its stream";
+                if (m && m->streams.size() == 1) {
+                    expect(pipe->second.write("x").has_value());
+                    pipe->second.close();
+                    auto r = m->streams[0].read();
+                    expect(r && *r == "x") << "the stream carried through a connection made at a name reads its pipe";
+                }
+            }
+        }
+        // Another program reaches the service by its name.
+        const std::vector<std::string> where_args{ os::fs::generic_utf8(dir) };
+        const auto again_cmd = child_command("channel-connect", where_args);
+        os::process::spawn_options o;
+        o.program = again_cmd.front();
+        o.args.assign(again_cmd.begin() + 1, again_cmd.end());
+        o.out = os::process::stdio::null;
+        o.err = os::process::stdio::inherit;
+        auto started = os::process::process::spawn(o);
+        expect(started.has_value()) << "a program is started that connects by the name";
+        if (started) {
+            auto peer = l->accept();
+            auto hello = peer ? peer->receive() : std::unexpected(peer.error());
+            expect(hello && hello->bytes == "joined") << "another program reaches the service by its name";
+            if (peer) (void)peer->send("welcome");
+            if (!hello) started->kill();
+            auto st = started->wait();
+            expect(st && st->code == 0) << "and hears its answer";
+        }
+        // A name in use is found so by a connection, which then waits to be
+        // accepted as any connector that ended does.
+        auto again = channel::listener::listen(dir, "svc");
+        expect(!again && again.error().code == os::errc::exists) << "a name in use is exists";
+        const auto where = l->where();
+        l->close();
+        expect(!std::filesystem::exists(where)) << "a listener closed removes its name";
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}};
+
 UTest channel_test{"channel", [] {
     if (auto here = channel::available(); !here) {
         // An ok image on a loader older than openkal 0.26.3.

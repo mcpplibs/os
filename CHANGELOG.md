@@ -9,7 +9,10 @@
   gets one of its own. `channel::stream` is a stream this program holds (a
   `pipe()`, or one received). `process::spawn_options::input_channel` places an
   end at a started program's input, which takes it with
-  `endpoint::from_input()`; every further handle reaches it as a message. Over
+  `endpoint::from_input()`; every further handle reaches it as a message. A
+  program reaches one it did not start at a name in a directory both hold:
+  `channel::listener::listen(dir, name)` and `accept()`, and
+  `endpoint::connect(dir, name)`, which may send before it is accepted. Over
   openkal.channel (openkal 0.26.3): a native build names the implementation's
   calls, so its floors rise to openkal-linux 0.27.5, openkal-macos 0.24.4 and
   openkal-windows 0.23.5; an ok image imports them weakly and is told
