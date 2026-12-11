@@ -234,6 +234,19 @@ UTest process_tests{"process", [] {
         auto r = os::process::run(o);
         expect(r && r->out == "mcpplibs-os-cwd-probe") << "a program runs in the directory it is given";
     }
+    if (os::host() != os::platform::windows && !os::is_emscripten) {
+        // A directory removed under this program: the start is not refused.
+        const auto before = std::filesystem::current_path();
+        const auto gone = std::filesystem::temp_directory_path() / "mcpplibs-os-cwd-gone";
+        std::filesystem::create_directories(gone);
+        std::filesystem::current_path(gone);
+        std::filesystem::remove(gone);
+        auto o = copy("cwd");
+        auto r = os::process::run(o);
+        std::filesystem::current_path(before);
+        expect(r && r->out.empty()) << "a program started from a removed directory runs at the system's root"
+                                    << (r ? "" : ": " + r.error().message());
+    }
     {
         auto o = copy("sleep");
         o.out = os::process::stdio::null;

@@ -247,7 +247,15 @@ result<process> process::spawn(const spawn_options& o) {
     if (!where) return std::unexpected(error{ errc::not_found,
         std::format("starting {}: beneath no directory this program was given", fs::generic_utf8(program)) });
 
-    const auto cwd_path = o.cwd.empty() ? std::filesystem::current_path(ec) : o.cwd;
+    // THIS PROGRAM'S DIRECTORY, OR THE SYSTEM'S ROOT WHERE IT HAS BEEN REMOVED
+    // (0.4.11). A directory removed under this program has no name any more, and
+    // a start is not refused for it as a program not found: the program starts
+    // at the root of the directory the system's names begin from.
+    auto cwd_path = o.cwd;
+    if (cwd_path.empty()) {
+        cwd_path = std::filesystem::current_path(ec);
+        if (ec || cwd_path.empty()) cwd_path = program.root_path();
+    }
     const auto cwd = fs::locate(cwd_path);
     if (!cwd) return std::unexpected(error{ errc::not_found,
         std::format("starting {}: {} is beneath no directory this program was given",

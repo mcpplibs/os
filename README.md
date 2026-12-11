@@ -138,6 +138,10 @@ a terminal among its streams, the foreground beside it and a declared unit that 
 members are refused. Both are openkal 0.26.3 (clauses 7.20, 7.21); a system that cannot
 do them says `errc::not_supported`.
 
+A program started without `spawn_options::cwd` runs in this program's working directory; where
+that directory has been removed (a step's scratch directory, gone), it runs at the root of the
+program's file system instead of being refused as not found (0.4.11).
+
 ## Modules
 
 | Module | Contents |

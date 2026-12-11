@@ -117,7 +117,8 @@ struct spawn_options {
     // The arguments after the first; the first is `argv0', or the program's name.
     std::vector<std::string> args;
     std::optional<std::string> argv0;
-    // Where the program runs; empty for this program's own working directory.
+    // Where the program runs; empty for this program's own working directory,
+    // or the root of the program's file system where that has been removed (0.4.11).
     std::filesystem::path cwd;
     // This program's environment, with each override applied: a value sets
     // the variable and nothing removes it. `clear_env' starts from nothing.
