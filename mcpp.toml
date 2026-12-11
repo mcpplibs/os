@@ -26,7 +26,7 @@ openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split
 openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/split" }
 
 [target.macos.dependencies]
-openkal-macos = ">=0.24.3, <0.25.0"
+openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/split" }
 
 [target.windows.dependencies]
 openkal-windows = ">=0.23.3, <0.24.0"
