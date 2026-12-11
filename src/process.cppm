@@ -175,6 +175,30 @@ struct spawn_options {
 // is not a terminal; errc::not_supported where the system has no such act.
 result<void> take_foreground();
 
+// WINDOWS' COMMAND SCRIPTS (0.4.11). A `.bat' or `.cmd' file runs only through
+// the command interpreter, which reads its arguments as its own syntax: `%'
+// expands, `^' escapes, `&' and `|' chain, `<' and `>' redirect, and `"' ends a
+// quoted span whatever quoting the caller applied (the class of CVE-2024-24576).
+// No escape exists for `%' on a command line, so such an argument is refused,
+// not escaped. On Windows `spawn' applies this to the program it starts --- named
+// or found on PATH by PATHEXT --- through the system's own cmd.exe; the rules are
+// stated on every host so that a program can say beforehand what would be refused.
+namespace script {
+// Whether `program' is a command script (`.bat', `.cmd', any case).
+bool is_script(const std::filesystem::path& program);
+// The first of `args' holding `%^&|<>"', a carriage return or a line feed,
+// described ("argument N ..."); empty when none.
+std::string interpreter_problem(std::span<const std::string> args);
+// The same for a start: empty when argv[0] is not a script or every argument
+// passes; otherwise the problem, naming the script.
+std::string problem(std::span<const std::string> argv);
+// What follows cmd.exe to run argv[0], a script, with the rest:
+// `/d /v:off /s /c ""<script>" <args>"' --- /d skips AutoRun, /v:off keeps `!'
+// literal, /s strips exactly the outer quote pair; an argument with white space
+// or a delimiter (`,;=') is quoted, backslashes stay (cmd does not read them).
+std::string command_line(std::span<const std::string> argv);
+}  // namespace script
+
 // How a program ended: the status it returned, or, ended by its environment
 // (a signal, a console interrupt, a forced end), that condition's number.
 struct exit_status {

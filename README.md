@@ -146,6 +146,10 @@ program's file system instead of being refused as not found (0.4.11).
 (0.4.11): a wait takes it (`std::condition_variable_any`, `std::stop_callback`) and wakes at once,
 without polling the stop word. Taking it takes the stop word over, as `interrupt::requested()` does.
 
+A command script (`.bat`, `.cmd`) started on Windows runs through the system's own cmd.exe, and an
+argument cmd would read as its own syntax (`%^&|<>"`, a line break) is refused as `errc::invalid`
+rather than escaped (0.4.11); `process::script` states the rule and the line on every host.
+
 ## Modules
 
 | Module | Contents |

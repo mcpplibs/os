@@ -243,6 +243,28 @@ result<process> process::spawn(const spawn_options& o) {
     }
     std::error_code ec;
     program = fs::absolute(program).lexically_normal();
+    // A command script on Windows starts through the system's cmd.exe, its
+    // arguments held to the interpreter's rule (script::problem); cmd.exe is
+    // not a script, so the start below is reached once.
+    if (host() == platform::windows && script::is_script(program)) {
+        if (!std::filesystem::exists(program, ec))
+            return std::unexpected(error{ errc::not_found, std::format("starting {}: no such script", fs::generic_utf8(program)) });
+        std::vector<std::string> named{ fs::utf8(program) };
+        named.insert(named.end(), o.args.begin(), o.args.end());
+        if (auto refused = script::problem(named); !refused.empty())
+            return std::unexpected(error{ errc::invalid, std::format("starting {}: {}", fs::generic_utf8(program), refused) });
+        auto root = env::get("SystemRoot");
+        if (!root || root->empty())
+            return std::unexpected(error{ errc::not_found, std::format(
+                "starting {}: a command script runs through the system's cmd.exe, and SystemRoot is not set",
+                fs::generic_utf8(program)) });
+        spawn_options through = o;
+        through.program = fs::from_utf8(*root) / "System32" / "cmd.exe";
+        through.argv0 = "cmd.exe";
+        through.one_string = true;
+        through.args = { script::command_line(named) };
+        return spawn(through);
+    }
     const auto where = fs::locate(program);
     if (!where) return std::unexpected(error{ errc::not_found,
         std::format("starting {}: beneath no directory this program was given", fs::generic_utf8(program)) });
@@ -725,6 +747,52 @@ result<program> self() {
 }
 
 result<usage> resources(of who) { return sys::resources(who); }
+
+namespace script {
+
+bool is_script(const std::filesystem::path& program) {
+    auto ext = fs::utf8(program.extension());
+    for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return ext == ".bat" || ext == ".cmd";
+}
+
+std::string interpreter_problem(std::span<const std::string> args) {
+    constexpr std::string_view syntax = "%^&|<>\"\r\n";
+    for (std::size_t i = 0; i < args.size(); ++i)
+        if (const auto at = args[i].find_first_of(syntax); at != std::string::npos) {
+            const char c = args[i][at];
+            const auto shown = c == '\r' ? std::string("a carriage return")
+                             : c == '\n' ? std::string("a line feed")
+                             : std::format("`{}`", c);
+            return std::format("argument {} ('{}') holds {}, which the command interpreter reads as its own syntax",
+                               i + 1, args[i], shown);
+        }
+    return {};
+}
+
+std::string problem(std::span<const std::string> argv) {
+    if (argv.empty() || !is_script(fs::from_utf8(argv.front()))) return {};
+    auto found = interpreter_problem(argv.subspan(1));
+    if (!found.empty())
+        found += std::format("; {} is a command script, which receives its arguments through cmd.exe",
+                             fs::utf8(fs::from_utf8(argv.front()).filename()));
+    return found;
+}
+
+std::string command_line(std::span<const std::string> argv) {
+    std::string inner;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        if (i) inner += ' ';
+        const auto& arg = argv[i];
+        if (i == 0 || arg.empty() || arg.find_first_of(" \t,;=") != std::string::npos)
+            inner += '"' + arg + '"';
+        else
+            inner += arg;
+    }
+    return "/d /v:off /s /c \"" + inner + "\"";
+}
+
+}  // namespace script
 
 result<void> take_foreground() {
     if ((kal_process_props() & kal::process::foreground.bits) == 0)
