@@ -29,7 +29,7 @@ openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch 
 openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/split" }
 
 [target.windows.dependencies]
-openkal-windows = ">=0.23.3, <0.24.0"
+openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/split" }
 
 # Emscripten (`wasm32-emscripten`): openkal written above the C library, with
 # twelve of openkal's fifteen interfaces. `openkal.process', `openkal.exec' and
