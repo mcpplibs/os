@@ -12,12 +12,14 @@ version = "0.1.0"
 [dependencies]
 os = { path = "../.." }
 
-# 0.32.3 (os 0.4.10): the first group that holds the keyring's floors,
+# 0.32.5 (os 0.4.11): the first group that holds the channel's floors, openkal
+# 0.26.3 with openkal-linux 0.27.5, openkal-macos 0.24.4 and openkal-windows
+# 0.23.5. Before it, 0.32.3 (os 0.4.10): the first group that holds the keyring's floors,
 # openkal-linux 0.27.4, openkal-macos 0.24.3 and openkal-windows 0.23.3 (0.32.2),
 # and a C library on macOS whose program exports nothing (openkal-musl 0.30.6:
 # under 0.32.2 the program's weak `operator new' became Security.framework's).
 [target.'cfg(any(linux, macos, windows))']
-platform = "openkal-platform@0.32.3"
+platform = "openkal-platform@0.32.5"
 
 # The tests are the package's own, each reached by an include from
 # tests/<name>.cpp here (a test program is a file of the package that runs it).
@@ -27,18 +29,3 @@ platform = "openkal-platform@0.32.3"
 [dev-dependencies]
 mcpplibs.mtest = "0.5.2"
 
-# UNTIL OPENKAL 0.26.3 IS RELEASED (the package's mcpp.toml): the package takes
-# openkal and its implementations from their split branches, and the C library
-# asks for them by version, so this root settles the checkout for the whole
-# graph. Removed with the package's pins.
-[target.'cfg(any(linux, macos, windows))'.dependencies]
-openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split", override = true }
-
-[target.linux.dependencies]
-openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/split", override = true }
-
-[target.macos.dependencies]
-openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/split", override = true }
-
-[target.windows.dependencies]
-openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/split", override = true }

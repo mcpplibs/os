@@ -18,12 +18,12 @@ jobs:
       matrix:
         # The group the package names (0.4.11: openkal 0.26.3 with openkal-linux
         # 0.27.5, openkal-macos 0.24.4 and openkal-windows 0.23.5, the first that
-        # provide openkal.channel and the terminal's foreground), at the commits
-        # of their split branches under review; their release commits once released.
+        # provide openkal.channel and the terminal's foreground), at their release
+        # commits.
         include:
-          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 1dc9f503cd64b2eae82f36af8eca75521a5f2f97 }
-          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: 904483223b8c064847e5aee4ec2652c791c41a4f }
-          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: c5168e4a474cd7ef31cd34902be8c0da68086b8c }
+          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 18d024937195230d623c106d7f77092022e1e2a1 }
+          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: cc0bcc8cd9057bffc1aeabdf2ea198d46a9c72ff }
+          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: d42776c55bfb5581576255560935dc351c252b3b }
     defaults:
       run:
         shell: bash
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: mcpplibs/openkal
-          ref: ae612961b2565b33506b2e4761f7fc4e65b71d09
+          ref: 0f3f4f5cf035265a8ba7086bd8fcc2e300173b71
           path: deps/openkal
       - uses: actions/checkout@v4
         with:

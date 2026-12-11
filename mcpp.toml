@@ -12,32 +12,25 @@ repo        = "https://github.com/mcpplibs/os"
 # own C and C++ runtime. A program that wants the standalone arrangement, or
 # the image arrangement of `<arch>-openkal`, selects it in its own manifest.
 #
-# openkal stays the range the platforms' version groups hold, ">=0.24.0, <0.27.0":
-# what this package names of a later openkal is in the units of each target
-# (below), and a system's comes with the floors of its implementation. Until
-# openkal 0.26.3 and its implementations are released, a system's build takes
-# them from their split branches; then the one line ">=0.24.0, <0.27.0" in
-# [dependencies] again, with openkal-linux ">=0.27.5, <0.28.0", openkal-macos
-# ">=0.24.4, <0.25.0" and openkal-windows ">=0.23.5, <0.24.0".
-[target.'cfg(any(linux, macos, windows))'.dependencies]
-openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split" }
-
-[target.'cfg(not(any(linux, macos, windows)))'.dependencies]
+# openkal is the range the platforms' version groups hold: what this package
+# names of a later openkal is in the units of each target, and a system's comes
+# with the floors of its implementation (below).
+[dependencies]
 openkal = ">=0.24.0, <0.27.0"
 
-# THE FLOORS ARE THE SYSTEM'S STORE OF SECRETS (0.4.10, `keyring'): the first
-# release of each implementation that provides openkal.secret (openkal 0.26.2),
-# which src/kal/keyring.cpp names. An ok image states no implementation and
-# imports the interface weakly (src/openkal/keyring.cpp), so the openkal above
-# stays the range its platform's version group may hold.
+# THE FLOORS ARE THE FIRST RELEASES OF EACH IMPLEMENTATION THAT PROVIDE WHAT
+# src/kal names: openkal.secret (openkal 0.26.2, `keyring', 0.4.10), and
+# openkal.channel with the terminal's foreground (openkal 0.26.3, 0.4.11). An ok
+# image states no implementation and imports them weakly (src/openkal), so the
+# openkal above stays the range its platform's version group may hold.
 [target.linux.dependencies]
-openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/split" }
+openkal-linux = ">=0.27.5, <0.28.0"
 
 [target.macos.dependencies]
-openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/split" }
+openkal-macos = ">=0.24.4, <0.25.0"
 
 [target.windows.dependencies]
-openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/split" }
+openkal-windows = ">=0.23.5, <0.24.0"
 
 # Emscripten (`wasm32-emscripten`): openkal written above the C library, with
 # twelve of openkal's fifteen interfaces. `openkal.process', `openkal.exec' and
