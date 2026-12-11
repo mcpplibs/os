@@ -45,7 +45,9 @@ env:
   # tool of the platform's version group (okld, okrun) is built with the group (mcpp#1075), so
   # the ok images' tools of mcpp's default platform build over openkal 0.26.3 in the index.
   MCPP_INSTALL: ${{ (github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF) && 'mcpp' || 'mcpp@2026.12.12.1' }}
-  XLINGS_VERSION: v2026.10.26.1
+  # The index routes a client older than its floor (index-compat.json, 2026.12.5.1) to a
+  # snapshot without the mcpp above; the bootstrap is a client the current index serves.
+  XLINGS_VERSION: v2026.12.5.3
   XLINGS_NON_INTERACTIVE: '1'
 
 jobs:
