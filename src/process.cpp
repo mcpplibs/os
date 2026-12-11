@@ -10,6 +10,7 @@ import mcpplibs.os.platform;
 import mcpplibs.os.error;
 import mcpplibs.os.env;
 import mcpplibs.os.fs;
+import mcpplibs.os.channel;
 
 namespace mcpplibs::os::process {
 
@@ -272,22 +273,34 @@ result<process> process::spawn(const spawn_options& o) {
     // THIS PROGRAM'S DIRECTORY, OR THE SYSTEM'S ROOT WHERE IT HAS BEEN REMOVED
     // (0.4.11). A directory removed under this program has no name any more, and
     // a start is not refused for it as a program not found: the program starts
-    // at the root of the directory the system's names begin from.
+    // at the root of the directory the system's names begin from. Where the C
+    // library keeps the name itself (an ok image), the name is still answered,
+    // and the directory is found gone only when it is opened.
+    const bool own_directory = o.cwd.empty();
     auto cwd_path = o.cwd;
-    if (cwd_path.empty()) {
+    if (own_directory) {
         cwd_path = std::filesystem::current_path(ec);
         if (ec || cwd_path.empty()) cwd_path = program.root_path();
     }
-    const auto cwd = fs::locate(cwd_path);
+    auto cwd = fs::locate(cwd_path);
     if (!cwd) return std::unexpected(error{ errc::not_found,
         std::format("starting {}: {} is beneath no directory this program was given",
                     fs::generic_utf8(program), fs::generic_utf8(cwd_path)) });
     kal_dir work = as_dir(cwd->directory);
     bool close_work = false;
     if (cwd->relative != ".") {
-        if (const int rc = kal_fs_open_dir(work, cwd->relative.data(), cwd->relative.size(), &work); rc != kal_ok)
+        int rc = kal_fs_open_dir(work, cwd->relative.data(), cwd->relative.size(), &work);
+        if (rc == kal_err_not_found && own_directory) {
+            if (const auto root = fs::locate(program.root_path()); root) {
+                cwd = root;
+                work = as_dir(cwd->directory);
+                rc = cwd->relative == "." ? kal_ok
+                   : kal_fs_open_dir(work, cwd->relative.data(), cwd->relative.size(), &work);
+            }
+        }
+        if (rc != kal_ok)
             return std::unexpected(from_kal(rc, std::format("starting {} in {}", fs::generic_utf8(program), fs::generic_utf8(cwd_path))));
-        close_work = true;
+        close_work = cwd->relative != ".";
     }
     struct closer { kal_dir d; bool on; ~closer() { if (on) kal_fs_close_dir(d); } } work_guard{ work, close_work };
 
@@ -307,6 +320,20 @@ result<process> process::spawn(const spawn_options& o) {
         if (s->error_open) kal_process_channel_close(s->error);
         return std::unexpected(e);
     };
+    // A CHANNEL AT THE INPUT (openkal 0.26.3): the endpoint as the stream it is,
+    // which the start conveys as it conveys any stream; the endpoint is the caller's.
+    if (o.input_channel) {
+        if (o.in != stdio::inherit)
+            return fail_streams(error{ errc::invalid, std::format(
+                "starting {}: its input is either a channel or a stream, and both were asked for", fs::generic_utf8(program)) });
+        if (!*o.input_channel)
+            return fail_streams(error{ errc::invalid, std::format(
+                "starting {}: the channel for its input is not held", fs::generic_utf8(program)) });
+        child_in = kal_stream{ channel::detail::stream_of(*o.input_channel) };
+        if (child_in.h == 0)
+            return fail_streams(error{ errc::not_supported, std::format(
+                "starting {}: this program has no channels to place", fs::generic_utf8(program)) });
+    }
     // A channel is one way: the first end reads what the second writes.
     if (o.in == stdio::pipe) {
         if (const int rc = kal_process_channel(&child_in, &s->input); rc != kal_ok)
@@ -433,8 +460,8 @@ result<process> process::spawn(const spawn_options& o) {
                    (bind ? kal::process::bound_lifetime_flag.bits : kal_uintptr{ 0 })
                    | (o.one_string ? kal::process::one_string_flag.bits : kal_uintptr{ 0 })
                    | (o.confine ? kal::process::confine_flag.bits : kal_uintptr{ 0 })
-                   | (o.foreground ? kal::process::foreground_flag.bits : kal_uintptr{ 0 })
-                   | (o.no_terminal ? kal::process::no_terminal_flag.bits : kal_uintptr{ 0 })
+                   | (o.foreground ? detail::terminal().foreground_flag : kal_uintptr{ 0 })
+                   | (o.no_terminal ? detail::terminal().no_terminal_flag : kal_uintptr{ 0 })
                    | preference | null_at };
     std::unique_lock<std::mutex> admission;
     if (o.declared_unit) {
@@ -451,10 +478,10 @@ result<process> process::spawn(const spawn_options& o) {
     else if (s->declared) how.job = &s->declared->job;
     // A TERMINAL'S FOREGROUND, AND NONE (openkal 0.26.3): asked of a system that
     // cannot is refused rather than ignored; the foreground needs a unit.
-    if (o.foreground && (props & kal::process::foreground.bits) == 0)
+    if (o.foreground && (props & detail::terminal().foreground_prop) == 0)
         return fail_streams(error{ errc::not_supported, std::format(
             "starting {}: this system cannot give a program the terminal's foreground", fs::generic_utf8(program)) });
-    if (o.no_terminal && (props & kal::process::no_terminal.bits) == 0)
+    if (o.no_terminal && (props & detail::terminal().no_terminal_prop) == 0)
         return fail_streams(error{ errc::not_supported, std::format(
             "starting {}: this system cannot start a program without a controlling terminal", fs::generic_utf8(program)) });
     if (o.foreground && how.job == nullptr)
@@ -795,9 +822,9 @@ std::string command_line(std::span<const std::string> argv) {
 }  // namespace script
 
 result<void> take_foreground() {
-    if ((kal_process_props() & kal::process::foreground.bits) == 0)
+    if ((kal_process_props() & detail::terminal().foreground_prop) == 0)
         return std::unexpected(error{ errc::not_supported, "this system has no terminal foreground to take back" });
-    if (const int rc = kal_process_job_foreground(kal_stdin(), nullptr); rc != kal_ok)
+    if (const int rc = detail::take_foreground(); rc != kal_ok)
         return std::unexpected(from_kal(rc, "taking the terminal's foreground back"));
     return {};
 }

@@ -26,3 +26,19 @@ platform = "openkal-platform@0.32.3"
 # The tests are mtest's (tests/*.cpp of the package, each reached by an include).
 [dev-dependencies]
 mcpplibs.mtest = "0.5.2"
+
+# UNTIL OPENKAL 0.26.3 IS RELEASED (the package's mcpp.toml): the package takes
+# openkal and its implementations from their split branches, and the C library
+# asks for them by version, so this root settles the checkout for the whole
+# graph. Removed with the package's pins.
+[target.'cfg(any(linux, macos, windows))'.dependencies]
+openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split", override = true }
+
+[target.linux.dependencies]
+openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/split", override = true }
+
+[target.macos.dependencies]
+openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/split", override = true }
+
+[target.windows.dependencies]
+openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/split", override = true }

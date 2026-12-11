@@ -10,6 +10,7 @@ export module mcpplibs.os.process;
 
 import std;
 export import mcpplibs.os.error;
+import mcpplibs.os.channel;
 
 export namespace mcpplibs::os::process {
 
@@ -125,6 +126,12 @@ struct spawn_options {
     std::vector<std::pair<std::string, std::optional<std::string>>> env;
     bool clear_env = false;
     stdio in = stdio::inherit, out = stdio::pipe, err = stdio::pipe;
+    // One end of a channel, placed at the program's input: the program takes it
+    // with `channel::endpoint::from_input()', and every further handle reaches
+    // it as a message (0.4.11, openkal 0.26.3, clause 7.22). The endpoint stays
+    // the caller's, to close once the program started. errc::invalid with an
+    // `in' other than `inherit'; errc::not_supported where there are no channels.
+    const channel::endpoint* input_channel = nullptr;
     // A unit of the program and everything it starts, which `kill' ends.
     bool own_unit = false;
     // The program ends when this one ends, however this one ends.
@@ -366,3 +373,18 @@ result<void> replace_image(const std::filesystem::path& program,
 // What `resources' reports, asked of the system (src/<os>/exec.cpp).
 result<usage> resources(of who);
 }  // namespace mcpplibs::os::process::sys
+
+// THE TERMINAL'S FOREGROUND AND A START WITHOUT ONE (openkal 0.26.3, clauses 7.20
+// and 7.21), from the unit of each target: src/kal/foreground.cpp on a system,
+// src/openkal/foreground.cpp in an ok image --- built against the openkal of its
+// platform's version group, which may predate them, so the act is imported weakly
+// and the bits are clause 3's --- and src/emscripten, which starts no program.
+namespace mcpplibs::os::process::detail {
+struct terminal_bits {
+    std::uintptr_t foreground_prop = 0, foreground_flag = 0;     // KAL_PROCESS_PROP_FOREGROUND, KAL_SPAWN_FOREGROUND
+    std::uintptr_t no_terminal_prop = 0, no_terminal_flag = 0;   // KAL_PROCESS_PROP_NO_TERMINAL, KAL_SPAWN_NO_TERMINAL
+};
+terminal_bits terminal() noexcept;
+// kal_process_job_foreground(kal_stdin(), nullptr).
+int take_foreground();
+}  // namespace mcpplibs::os::process::detail

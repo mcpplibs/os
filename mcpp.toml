@@ -11,13 +11,19 @@ repo        = "https://github.com/mcpplibs/os"
 # one implementation per target, in the arrangement that borrows the program's
 # own C and C++ runtime. A program that wants the standalone arrangement, or
 # the image arrangement of `<arch>-openkal`, selects it in its own manifest.
-[dependencies]
-# openkal 0.26.3 (a unit in the terminal's foreground, a program without a
-# controlling terminal; a patch release) and its implementations from their split
-# branches until they are released; then ">=0.26.3, <0.27.0", openkal-linux
-# ">=0.27.5, <0.28.0", openkal-macos ">=0.24.4, <0.25.0", openkal-windows
-# ">=0.23.5, <0.24.0".
+#
+# openkal stays the range the platforms' version groups hold, ">=0.24.0, <0.27.0":
+# what this package names of a later openkal is in the units of each target
+# (below), and a system's comes with the floors of its implementation. Until
+# openkal 0.26.3 and its implementations are released, a system's build takes
+# them from their split branches; then the one line ">=0.24.0, <0.27.0" in
+# [dependencies] again, with openkal-linux ">=0.27.5, <0.28.0", openkal-macos
+# ">=0.24.4, <0.25.0" and openkal-windows ">=0.23.5, <0.24.0".
+[target.'cfg(any(linux, macos, windows))'.dependencies]
 openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/split" }
+
+[target.'cfg(not(any(linux, macos, windows)))'.dependencies]
+openkal = ">=0.24.0, <0.27.0"
 
 # THE FLOORS ARE THE SYSTEM'S STORE OF SECRETS (0.4.10, `keyring'): the first
 # release of each implementation that provides openkal.secret (openkal 0.26.2),
@@ -57,11 +63,15 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/kal/interrupt.cpp"]
 
-# The system's store of secrets (`keyring', 0.4.10): openkal.secret of the
-# implementation, named by references the link must answer. An ok image imports
-# it weakly (src/openkal/keyring.cpp); Emscripten has none (src/emscripten).
+# What openkal added after the version an ok image may be built against, each
+# named by references the link must answer: the system's store of secrets
+# (`keyring', 0.4.10, openkal.secret), the channel that carries handles
+# (`channel', 0.4.11, openkal.channel) and the terminal's foreground with the
+# start without one (0.4.11, openkal 0.26.3). An ok image imports them weakly
+# (src/openkal/{keyring,channel,foreground}.cpp); Emscripten has none
+# (src/emscripten).
 [target.'cfg(any(linux, macos, windows))'.build]
-sources = ["src/kal/keyring.cpp"]
+sources = ["src/kal/keyring.cpp", "src/kal/channel.cpp", "src/kal/foreground.cpp"]
 
 # Where the user is (`locale'): the environment and the zoneinfo files on every
 # target but Windows, which answers from kernel32 (src/windows/locale.cpp).

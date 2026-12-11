@@ -165,6 +165,7 @@ rather than escaped (0.4.11); `process::script` states the rule and the line on 
 | `mcpplibs.os.terminal` | `interactive`, `size`, `sequences`, `color`, `raw_mode` (with or without the interrupting keystroke), `foreground` |
 | `mcpplibs.os.dirs` | `home`, `config`, `data`, `state`, `cache`, `runtime`, `temp` |
 | `mcpplibs.os.ipc` | a listener and a connection at a name in a directory; `single_instance` |
+| `mcpplibs.os.channel` | a pair of endpoints that carries messages of bytes and handles (channels, streams), whole and in order; an end placed at a started program's input (`spawn_options::input_channel`, `endpoint::from_input`); `available` says why there is none (openkal.channel, 0.4.11) |
 | `mcpplibs.os.net` | loopback TCP |
 | `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), memory and the memory available now, processors (logical, physical, of differing speed), the processor's model |
 | `mcpplibs.os.locale` | where the user is, as the system states it: the region of the user's locale (`region`, `region_of`) and the system's time zone (`time_zone`, `zone_of`), read without the network or a started program |
