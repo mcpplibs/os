@@ -23,6 +23,10 @@
   takes it back once the program has ended; `spawn_options::no_terminal` starts
   a program whose question to a person fails at once (openkal 0.26.3, clauses
   7.20 and 7.21; an ok image imports the act weakly).
+- **The foreground of the terminal a stream is (`terminal::foreground(stream)`).**
+  A program that writes a sequence or changes a mode asks of the stream it would
+  use: false where it is not a terminal, true where the terminal cannot stop it
+  (not its controlling terminal, or a system without process groups).
 - **A stop token (`interrupt::token()`).** A `std::stop_token` requested when
   the program is asked to end, woken by the request itself.
 - **Windows' command scripts (`process::script`).** A `.bat` or `.cmd` file is

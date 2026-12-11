@@ -17,4 +17,10 @@ UTest dirs_terminal_tests{"dirs_terminal", [] {
     // Not a terminal here (CI); colour follows NO_COLOR and CLICOLOR_FORCE.
     const bool forced = os::env::get("CLICOLOR_FORCE").value_or("0") != "0";
     expect(os::terminal::color(os::terminal::stream::out) == (forced || os::terminal::interactive(os::terminal::stream::out))) << "colour is written to a terminal or when forced";
+    for (const auto s : { os::terminal::stream::in, os::terminal::stream::out, os::terminal::stream::err }) {
+        if (!os::terminal::interactive(s))
+            expect(!os::terminal::foreground(s)) << "a stream that is not a terminal holds no terminal's foreground (0.4.11)";
+    }
+    expect(os::terminal::foreground() == os::terminal::foreground(os::terminal::stream::in))
+        << "the foreground of the input is the foreground";
 }};

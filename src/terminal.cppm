@@ -28,6 +28,12 @@ bool color(stream s);
 // and, on POSIX, this program is in the terminal's foreground --- a background
 // job that changed it would be stopped (SIGTTOU) (0.2.0).
 bool foreground();
+// The same of the terminal a stream is (0.4.11): false where the stream is not a
+// terminal; true where it is one that cannot stop this program --- not its
+// controlling terminal, or a system without process groups. A program that
+// asks whether it may write a sequence or change a mode asks of the stream
+// it would use.
+bool foreground(stream s);
 
 // Keystrokes as they are typed --- no line assembly, no echo, none kept by the
 // system, none altered --- until destroyed, when the previous mode returns.
@@ -51,5 +57,5 @@ private:
 }  // namespace mcpplibs::os::terminal
 
 namespace mcpplibs::os::terminal::sys {
-bool foreground();
+bool foreground(int position);   // 0, 1, 2
 }  // namespace mcpplibs::os::terminal::sys

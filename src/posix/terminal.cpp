@@ -5,5 +5,9 @@ module;
 module mcpplibs.os.terminal;
 
 namespace mcpplibs::os::terminal::sys {
-bool foreground() { return ::tcgetpgrp(0) == ::getpgrp(); }
+// A terminal that is not the controlling one has no group to be outside of.
+bool foreground(int position) {
+    const auto group = ::tcgetpgrp(position);
+    return group < 0 || group == ::getpgrp();
+}
 }  // namespace mcpplibs::os::terminal::sys

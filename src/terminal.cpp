@@ -48,7 +48,10 @@ bool color(stream s) {
     return interactive(s) && sequences(s);
 }
 
-bool foreground() { return interactive(stream::in) && sys::foreground(); }
+bool foreground() { return foreground(stream::in); }
+bool foreground(stream s) {
+    return interactive(s) && sys::foreground(s == stream::in ? 0 : s == stream::out ? 1 : 2);
+}
 
 result<raw_mode> raw_mode::enter(raw_options options) {
     const kal_stream in = kal_stdin();
