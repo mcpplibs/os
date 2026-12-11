@@ -16,7 +16,7 @@ repo        = "https://github.com/mcpplibs/os"
 # names of a later openkal is in the units of each target, and a system's comes
 # with the floors of its implementation (below).
 [dependencies]
-openkal = ">=0.24.0, <0.27.0"
+mcpplibs.openkal = ">=0.24.0, <0.27.0"
 
 # THE FLOORS ARE THE FIRST RELEASES OF EACH IMPLEMENTATION THAT PROVIDE WHAT
 # src/kal names: openkal.secret (openkal 0.26.2, `keyring', 0.4.10), and
@@ -24,20 +24,20 @@ openkal = ">=0.24.0, <0.27.0"
 # image states no implementation and imports them weakly (src/openkal), so the
 # openkal above stays the range its platform's version group may hold.
 [target.linux.dependencies]
-openkal-linux = ">=0.27.5, <0.28.0"
+mcpplibs.openkal-linux = ">=0.27.5, <0.28.0"
 
 [target.macos.dependencies]
-openkal-macos = ">=0.24.4, <0.25.0"
+mcpplibs.openkal-macos = ">=0.24.4, <0.25.0"
 
 [target.windows.dependencies]
-openkal-windows = ">=0.23.5, <0.24.0"
+mcpplibs.openkal-windows = ">=0.23.5, <0.24.0"
 
 # Emscripten (`wasm32-emscripten`): openkal written above the C library, with
 # twelve of openkal's fifteen interfaces. `openkal.process', `openkal.exec' and
 # `openkal.space' are absent, so a program that starts one fails at link
 # naming the symbol; `openkal.task' is present in a `-pthread' link only.
 [target.'cfg(os = "emscripten")'.dependencies]
-openkal-emscripten = ">=0.13.0, <0.16.0"
+mcpplibs.openkal-emscripten = ">=0.13.0, <0.16.0"
 
 [targets.os]
 kind = "lib"
