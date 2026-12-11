@@ -167,7 +167,9 @@ struct spawn_options {
 // Takes the foreground of this program's terminal back once the program given
 // it (`spawn_options::foreground') has ended (0.4.11, openkal 0.27). Never from
 // a program that is running: errc::permission while the unit holding it has a
-// member, as for a program in the background of the terminal; nothing happens
+// member, as for a program in the background of the terminal --- and the program
+// given it counts until its `process' is destroyed or detached, so take it back
+// after that (openkal 0.27, clause 7.20); nothing happens
 // where this program holds it already. errc::invalid where this program's input
 // is not a terminal; errc::not_supported where the system has no such act.
 result<void> take_foreground();
