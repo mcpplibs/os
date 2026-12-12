@@ -125,6 +125,15 @@ sequence that is not UTF-8 with U+FFFD (`text::valid_utf8`, a maximal subpart
 at a time). `windows::console_text_code_page()` and
 `windows::utf8_from_code_page()` are the two facts beneath it.
 
+## Running a program on streams handed over (0.4.13)
+
+`spawn_options::in_stream`, `out_stream` and `err_stream` place streams this program holds
+at a started program's input, output and error --- the terminal or pipes another program
+sent on a channel, to run a command on them --- each whatever `stdio` says at its position;
+they stay the caller's. A program waited for in one thread is ended from another
+(`terminate`, `kill`) without that call waiting for the end it asks for: `wait` waits in
+slices and gives the program up between them.
+
 ## Relaying a terminal (0.4.12)
 
 A program that runs a command on a terminal of its own and relays it to the person's
@@ -170,7 +179,7 @@ rather than escaped (0.4.11); `process::script` states the rule and the line on 
 | `mcpplibs.os.error` | `errc` (openkal's closed set of conditions), `error`, `result<T>` |
 | `mcpplibs.os.env` | variables (names without case on Windows), `NAME=value` entries as overrides (`assignments`), arguments, the program's own image, lists of directories in the host's separator (`split_list`, `join_list`), PATH search with PATHEXT, the kernel layer's version (`kernel_layer`) |
 | `mcpplibs.os.fs` | `write_atomic`, `publish` (no replace), `append`, `sync`, `caps`, `lock`, links, `set_executable`, `stamp_of` (of a node, or of a link itself), `identity_of`, `owner_of`, `writable`, `locate`, `absolute`, `names_a_place`, `canonical`, a bounded `read`; what a volume does, measured (`measure`, `volume_type`), and the operations that follow it (`place`, `exchange`); names in the host's rules without the file system: `generic`, `native`, `extended`, `is_absolute`, `same`, `within`; which names changed (`watcher`: inotify, kqueue, `ReadDirectoryChangesW`; a look when asked in an image and on Emscripten) |
-| `mcpplibs.os.process` | `spawn`, `run` (and with bounds: a hard bound, a grace, a drain, output limits), `exec`, a command line joined as it is for the command interpreter (`one_string`), pipes, both outputs on one pipe, output onto this program's error output, units and `end_unit`, declared units, observation and retirement, bound lifetime, bounded waits and reads; `self`, `describe`, `alive`, `threads` |
+| `mcpplibs.os.process` | `spawn`, `run` (and with bounds: a hard bound, a grace, a drain, output limits), `exec`, a command line joined as it is for the command interpreter (`one_string`), pipes, both outputs on one pipe, output onto this program's error output, units and `end_unit`, declared units, observation and retirement, bound lifetime, bounded waits and reads, streams handed over at a program's positions (0.4.13); `self`, `describe`, `alive`, `threads` |
 | `mcpplibs.os.interrupt` | `requested`, `wait`, `token` (a `std::stop_token`), `end_as_requested`, `end_as_output_closed` |
 | `mcpplibs.os.stdio` | the three streams as bytes; a bounded read of input; the output sent to the error stream for a while (`output_to_error`); what a stream is written, kept and taken in parts (`capture`) |
 | `mcpplibs.os.text` | the text another program writes, as UTF-8: `decoder` for an `encoding` (`utf8`, or `console`, the convention of Windows console programs), `valid_utf8` |

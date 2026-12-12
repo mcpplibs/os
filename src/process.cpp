@@ -199,6 +199,7 @@ struct process::state {
     std::optional<exit_status> ended;
     std::atomic<bool> bounded{ true };
     std::mutex  write_lock, wait_lock;
+    std::atomic<int> enders{ 0 };   // calls that end the program, waiting for wait_lock
 };
 
 process::process() = default;
@@ -334,46 +335,64 @@ result<process> process::spawn(const spawn_options& o) {
             return fail_streams(error{ errc::not_supported, std::format(
                 "starting {}: this program has no channels to place", fs::generic_utf8(program)) });
     }
+    // STREAMS THE CALLER HOLDS (0.4.13), each taking its position whatever
+    // `stdio' says there; they stay the caller's, so nothing here releases them.
+    const struct { const channel::stream* s; const char* where; } given[] = {
+        { o.in_stream, "input" }, { o.out_stream, "output" }, { o.err_stream, "error output" } };
+    for (const auto& g : given)
+        if (g.s != nullptr && !*g.s)
+            return fail_streams(error{ errc::invalid, std::format(
+                "starting {}: the stream for its {} is not held", fs::generic_utf8(program), g.where) });
+    if (o.in_stream && o.input_channel)
+        return fail_streams(error{ errc::invalid, std::format(
+            "starting {}: its input is either a channel or a stream, and both were asked for", fs::generic_utf8(program)) });
+    const stdio in_how = o.in_stream ? stdio::inherit : o.in;
+    const stdio out_how = o.out_stream ? stdio::inherit : o.out;
+    const stdio err_how = o.err_stream ? stdio::inherit : o.err;
+    if (o.in_stream) child_in = kal_stream{ o.in_stream->handle() };
+    if (o.out_stream) child_out = kal_stream{ o.out_stream->handle() };
     // A channel is one way: the first end reads what the second writes.
-    if (o.in == stdio::pipe) {
+    if (in_how == stdio::pipe) {
         if (const int rc = kal_process_channel(&child_in, &s->input); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's input"));
         s->input_open = true; release.push_back(child_in);
-    } else if (o.in == stdio::null && device) {
+    } else if (in_how == stdio::null && device) {
         null_at |= kal::process::null_in_flag.bits;
-    } else if (o.in == stdio::null) {
+    } else if (in_how == stdio::null) {
         auto n = open_null(true);
         if (!n) return fail_streams(n.error());
         child_in = n->child; nulls.push_back(*n);
     }
-    if (o.out == stdio::pipe) {
+    if (out_how == stdio::pipe) {
         if (const int rc = kal_process_channel(&s->output, &child_out); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's output"));
         s->output_open = true; release.push_back(child_out);
-    } else if (o.out == stdio::null && device) {
+    } else if (out_how == stdio::null && device) {
         null_at |= kal::process::null_out_flag.bits;
-    } else if (o.out == stdio::null) {
+    } else if (out_how == stdio::null) {
         auto n = open_null(false);
         if (!n) return fail_streams(n.error());
         child_out = n->child; nulls.push_back(*n);
-    } else if (o.out == stdio::error) {
+    } else if (out_how == stdio::error) {
         child_out = kal_stderr();
     }
-    if (o.err == stdio::output) {
-        if (o.out == stdio::inherit) child_err = kal_stdout();
+    if (o.err_stream) {
+        child_err = kal_stream{ o.err_stream->handle() };
+    } else if (err_how == stdio::output) {
+        if (out_how == stdio::inherit && !o.out_stream) child_err = kal_stdout();
         else if (null_at & kal::process::null_out_flag.bits) null_at |= kal::process::null_err_flag.bits;
         else child_err = child_out;
-    } else if (o.err == stdio::pipe) {
+    } else if (err_how == stdio::pipe) {
         if (const int rc = kal_process_channel(&s->error, &child_err); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's error output"));
         s->error_open = true; release.push_back(child_err);
-    } else if (o.err == stdio::null && device) {
+    } else if (err_how == stdio::null && device) {
         null_at |= kal::process::null_err_flag.bits;
-    } else if (o.err == stdio::null) {
+    } else if (err_how == stdio::null) {
         auto n = open_null(false);
         if (!n) return fail_streams(n.error());
         child_err = n->child; nulls.push_back(*n);
-    } else if (o.err == stdio::error) {
+    } else if (err_how == stdio::error) {
         child_err = kal_stderr();
     }
 
@@ -553,13 +572,26 @@ result<std::optional<std::string>> process::read_error_for(std::chrono::millisec
 
 result<exit_status> process::wait() {
     if (!state_) return std::unexpected(error{ errc::invalid, "waiting for no program" });
-    std::lock_guard g(state_->wait_lock);
-    if (state_->ended) return *state_->ended;
-    int status = 0, terminated = 0;
-    if (const int rc = kal_process_wait(state_->handle, &status, &terminated); rc != kal_ok)
-        return std::unexpected(from_kal(rc, "waiting for a program"));
-    state_->ended = status_of(status, terminated);
-    return *state_->ended;
+    // In slices, the lock given up between them (0.4.13): a program waited for
+    // in one thread is ended from another (`terminate', `kill') without that
+    // call waiting for the end it asks for. Where the system cannot wait with
+    // a bound, one wait as before.
+    for (;;) {
+        {
+            std::lock_guard g(state_->wait_lock);
+            if (state_->ended) return *state_->ended;
+            int status = 0, terminated = 0;
+            int rc = kal_timeout_wait_process(state_->handle, nanoseconds(std::chrono::milliseconds(50)),
+                                              &status, &terminated);
+            if (rc == kal_err_not_supported) rc = kal_process_wait(state_->handle, &status, &terminated);
+            if (rc != kal_err_again) {
+                if (rc != kal_ok) return std::unexpected(from_kal(rc, "waiting for a program"));
+                state_->ended = status_of(status, terminated);
+                return *state_->ended;
+            }
+        }
+        if (state_->enders.load() > 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 }
 
 result<std::optional<exit_status>> process::wait_for(std::chrono::milliseconds t) {
@@ -578,12 +610,16 @@ result<std::optional<exit_status>> process::try_wait() { return wait_for(std::ch
 
 void process::terminate() {
     if (!state_) return;
+    ++state_->enders;
+    struct done { std::atomic<int>& n; ~done() { --n; } } leaving{ state_->enders };
     std::lock_guard g(state_->wait_lock);
     if (!state_->ended) kal_process_terminate(state_->handle);
 }
 
 void process::kill() {
     if (!state_) return;
+    ++state_->enders;
+    struct done { std::atomic<int>& n; ~done() { --n; } } leaving{ state_->enders };
     std::lock_guard g(state_->wait_lock);
     if (state_->ended) return;
     if (state_->declared) kal_process_job_terminate(state_->declared->job);
