@@ -125,6 +125,18 @@ sequence that is not UTF-8 with U+FFFD (`text::valid_utf8`, a maximal subpart
 at a time). `windows::console_text_code_page()` and
 `windows::utf8_from_code_page()` are the two facts beneath it.
 
+## Relaying a terminal (0.4.12)
+
+A program that runs a command on a terminal of its own and relays it to the person's
+needs two things. `terminal::raw_options::pass_output` asks, beside raw input, that what
+it writes reach the display as written --- a line feed not made a carriage return and a
+line feed --- and `raw_mode::passes_output()` says whether the environment gave it
+(openkal 0.26.4). `channel::stream::standard(which)` is a view of this program's own
+standard input, output or error that can be sent on a channel without giving it up, so a
+caller hands its terminal to the program that runs the command. `terminal::kept_mode::keep()`
+puts the terminal's modes back as they were found, for the program that starts the one that
+makes it raw and must leave it as found even where that one was ended first.
+
 ## A terminal's foreground, and none (0.4.11)
 
 `spawn_options::foreground` gives the started program's unit the foreground of its
@@ -162,10 +174,10 @@ rather than escaped (0.4.11); `process::script` states the rule and the line on 
 | `mcpplibs.os.interrupt` | `requested`, `wait`, `token` (a `std::stop_token`), `end_as_requested`, `end_as_output_closed` |
 | `mcpplibs.os.stdio` | the three streams as bytes; a bounded read of input; the output sent to the error stream for a while (`output_to_error`); what a stream is written, kept and taken in parts (`capture`) |
 | `mcpplibs.os.text` | the text another program writes, as UTF-8: `decoder` for an `encoding` (`utf8`, or `console`, the convention of Windows console programs), `valid_utf8` |
-| `mcpplibs.os.terminal` | `interactive`, `size`, `sequences`, `color`, `raw_mode` (with or without the interrupting keystroke), `foreground` |
+| `mcpplibs.os.terminal` | `interactive`, `size`, `sequences`, `color`, `raw_mode` (with or without the interrupting keystroke; output passed as written, 0.4.12), `foreground` |
 | `mcpplibs.os.dirs` | `home`, `config`, `data`, `state`, `cache`, `runtime`, `temp` |
 | `mcpplibs.os.ipc` | a listener and a connection at a name in a directory; `single_instance` |
-| `mcpplibs.os.channel` | a pair of endpoints that carries messages of bytes and handles (channels, streams), whole and in order; an end placed at a started program's input (`spawn_options::input_channel`, `endpoint::from_input`); a channel reached by a name in a directory (`listener::listen` / `accept`, `endpoint::connect`); `available` says why there is none (openkal.channel, 0.4.11) |
+| `mcpplibs.os.channel` | a pair of endpoints that carries messages of bytes and handles (channels, streams), whole and in order; an end placed at a started program's input (`spawn_options::input_channel`, `endpoint::from_input`); a channel reached by a name in a directory (`listener::listen` / `accept`, `endpoint::connect`); `available` says why there is none (openkal.channel, 0.4.11); this program's standard streams as views to send (`stream::standard`, 0.4.12) |
 | `mcpplibs.os.net` | loopback TCP |
 | `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), memory and the memory available now, processors (logical, physical, of differing speed), the processor's model |
 | `mcpplibs.os.locale` | where the user is, as the system states it: the region of the user's locale (`region`, `region_of`) and the system's time zone (`time_zone`, `zone_of`), read without the network or a started program |

@@ -25,6 +25,7 @@ void close_listener(std::uintptr_t) noexcept {}
 std::uintptr_t stream_of(const endpoint&) noexcept { return 0; }
 int pipe(std::uintptr_t&, std::uintptr_t&) { return kNotSupported; }
 void close_stream(std::uintptr_t) noexcept {}
+std::uintptr_t standard_stream(int) noexcept { return 0; }
 void release(const carried&) noexcept {}
 
 }  // namespace mcpplibs::os::channel::detail

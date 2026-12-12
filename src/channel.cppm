@@ -59,10 +59,15 @@ class stream {
 public:
     // A pipe: the first reads what the second writes.
     static result<std::pair<stream, stream>> pipe();
+    // This program's own standard input, output or error (0, 1, 2) as a stream to send: the
+    // stream stays this program's, and closing the view does not close it (0.4.12). A program
+    // that hands its terminal to another --- a session's caller, a broker's --- sends these.
+    static stream standard(int which) noexcept;
 
     stream() noexcept = default;
     stream(stream&& other) noexcept
-        : h_(std::exchange(other.h_, 0)), held_(std::exchange(other.held_, false)) {}
+        : h_(std::exchange(other.h_, 0)), held_(std::exchange(other.held_, false)),
+          owned_(std::exchange(other.owned_, true)) {}
     stream& operator=(stream&& other) noexcept;
     stream(const stream&) = delete;
     stream& operator=(const stream&) = delete;
@@ -82,6 +87,7 @@ public:
 private:
     std::uintptr_t h_ = 0;
     bool held_ = false;
+    bool owned_ = true;   // false for a view of a standard stream
 };
 
 class endpoint;
@@ -200,5 +206,7 @@ void close_listener(std::uintptr_t l) noexcept;
 // The streams and the handles of other kinds (openkal.stream, openkal.process, openkal.fs).
 int pipe(std::uintptr_t& read, std::uintptr_t& write);
 void close_stream(std::uintptr_t s) noexcept;
+// This program's standard stream `which' (0, 1, 2); zero where there is none.
+std::uintptr_t standard_stream(int which) noexcept;
 void release(const carried& c) noexcept;
 }  // namespace mcpplibs::os::channel::detail

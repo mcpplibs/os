@@ -100,6 +100,28 @@ UTest channel_rendezvous_test{"channel_rendezvous", [] {
     std::filesystem::remove_all(dir, ec);
 }};
 
+// A standard stream handed to another (0.4.12): the view sends this program's own stream, the
+// receiver writes through the copy it got, and the view closing leaves this program's open.
+UTest channel_standard_stream_test{"channel_standard_stream", [] {
+    if (!channel::available()) return;
+    auto ends = channel::endpoint::pair();
+    expect(fatal(static_cast<bool>(ends)));
+    auto& [a, b] = *ends;
+    {
+        const auto err = channel::stream::standard(2);
+        expect(static_cast<bool>(err));
+        const channel::stream* handed[] = {&err};
+        expect(fatal(static_cast<bool>(a.send("stderr", {}, handed))));
+    }   // the view goes: standard error is still this program's
+    auto got = b.receive();
+    expect(fatal(static_cast<bool>(got)));
+    expect(fatal(eq(got->streams.size(), 1u)));
+    expect(static_cast<bool>(got->streams[0].write("channel_standard_stream: through the copy\n")));
+    got->streams[0].close();
+    expect(static_cast<bool>(channel::stream::standard(2).write("channel_standard_stream: and still here\n")));
+    expect(!static_cast<bool>(channel::stream::standard(3))) << "only 0, 1 and 2 are standard";
+}};
+
 UTest channel_test{"channel", [] {
     if (auto here = channel::available(); !here) {
         // An ok image on a loader older than openkal 0.26.3.
