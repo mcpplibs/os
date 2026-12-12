@@ -66,24 +66,24 @@ result<null_stream> open_null(bool for_input) {
         if (auto l = fs::locate("/dev/null")) {
             const auto flags = for_input ? kal::fs::open::read : kal::fs::open::write;
             if (kal_fs_open(as_dir(l->directory), l->relative.data(), l->relative.size(), flags.bits, &n.file) == kal_ok) {
-                n.child = kal_fs_stream(n.file);
+                n.child = kal::fs::stream_of(n.file);
                 return n;
             }
         }
     }
     kal_stream mine{}, theirs{};
-    if (const int rc = kal_process_channel(&mine, &theirs); rc != kal_ok)
+    if (const int rc = kal_process_pipe(&mine, &theirs); rc != kal_ok)
         return std::unexpected(from_kal(rc, "making a stream that goes nowhere"));
     n.channel = true;
     if (for_input) {
         n.child = mine;                       // the program reads, and meets the end at once
-        kal_process_channel_close(theirs);
+        kal::process::close_pipe(theirs);
     } else {
         n.child = theirs;                     // the program writes, and a thread discards it
         std::thread([mine] {
             char sink[4096];
             while (kal_stream_read(mine, sink, sizeof sink) > 0) {}
-            kal_process_channel_close(mine);
+            kal::process::close_pipe(mine);
         }).detach();
     }
     return n;
@@ -133,14 +133,14 @@ struct owned_unit::state {
     std::string reference;
     bool sealed = false;
     std::mutex admission;
-    ~state() { if (job.h) kal_process_job_close(job); }
+    ~state() { if (job.h) kal::process::close(job); }
 };
 owned_unit::owned_unit() = default;
 owned_unit::owned_unit(owned_unit&&) noexcept = default;
 owned_unit& owned_unit::operator=(owned_unit&&) noexcept = default;
 owned_unit::~owned_unit() = default;
 bool units_observable() noexcept {
-    return (kal_process_props() & kal::process::job_observe.bits) != 0;
+    return (kal::process::properties().bits & kal::process::job_observe.bits) != 0;
 }
 result<owned_unit> owned_unit::create() {
     auto s = std::make_shared<state>();
@@ -175,12 +175,12 @@ unit_observer::unit_observer(unit_observer&& other) noexcept
     : job_(std::exchange(other.job_,0)), reference_(std::move(other.reference_)) {}
 unit_observer& unit_observer::operator=(unit_observer&& other) noexcept {
     if (this != &other) {
-        if (job_) kal_process_job_close(kal_job{job_});
+        if (job_) kal::process::close(kal_job{job_});
         job_ = std::exchange(other.job_,0); reference_ = std::move(other.reference_);
     }
     return *this;
 }
-unit_observer::~unit_observer() { if (job_) kal_process_job_close(kal_job{job_}); }
+unit_observer::~unit_observer() { if (job_) kal::process::close(kal_job{job_}); }
 result<unit_state> unit_observer::observe() const {
     if (!job_) return std::unexpected(error{errc::invalid,"observing an empty process unit reference"});
     kal_u32 observed = kal::process::job_state::unknown;
@@ -215,10 +215,10 @@ process::~process() {
         int status = 0, terminated = 0;
         kal_process_wait(state_->handle, &status, &terminated);
     }
-    if (state_->output_open) kal_process_channel_close(state_->output);
-    if (state_->error_open) kal_process_channel_close(state_->error);
-    if (state_->has_job) kal_process_job_close(state_->job);
-    kal_process_close(state_->handle);
+    if (state_->output_open) kal::process::close_pipe(state_->output);
+    if (state_->error_open) kal::process::close_pipe(state_->error);
+    if (state_->has_job) kal::process::close(state_->job);
+    kal::process::close(state_->handle);
 }
 
 bool process::valid() const noexcept { return static_cast<bool>(state_); }
@@ -303,7 +303,7 @@ result<process> process::spawn(const spawn_options& o) {
             return std::unexpected(from_kal(rc, std::format("starting {} in {}", fs::generic_utf8(program), fs::generic_utf8(cwd_path))));
         close_work = cwd->relative != ".";
     }
-    struct closer { kal_dir d; bool on; ~closer() { if (on) kal_fs_close_dir(d); } } work_guard{ work, close_work };
+    struct closer { kal_dir d; bool on; ~closer() { if (on) kal::fs::close(d); } } work_guard{ work, close_work };
 
     auto s = std::make_unique<state>();
     std::vector<kal_stream> release;                 // the program's ends, released after the start
@@ -311,14 +311,14 @@ result<process> process::spawn(const spawn_options& o) {
     // THE SYSTEM'S NULL DEVICE AT A POSITION (openkal 0.22): asked of the start
     // where the implementation states it, so nothing here holds a pipe or a
     // thread for a program whose stream goes nowhere.
-    const bool device = (kal_process_props() & kal::process::null_streams.bits) != 0;
+    const bool device = (kal::process::properties().bits & kal::process::null_streams.bits) != 0;
     kal_uintptr null_at = 0;
     kal_stream child_in{}, child_out{}, child_err{};
     auto fail_streams = [&](const error& e) {
-        for (auto st : release) kal_process_channel_close(st);
-        if (s->input_open) kal_process_channel_close(s->input);
-        if (s->output_open) kal_process_channel_close(s->output);
-        if (s->error_open) kal_process_channel_close(s->error);
+        for (auto st : release) kal::process::close_pipe(st);
+        if (s->input_open) kal::process::close_pipe(s->input);
+        if (s->output_open) kal::process::close_pipe(s->output);
+        if (s->error_open) kal::process::close_pipe(s->error);
         return std::unexpected(e);
     };
     // A CHANNEL AT THE INPUT (openkal 0.26.3): the endpoint as the stream it is,
@@ -353,7 +353,7 @@ result<process> process::spawn(const spawn_options& o) {
     if (o.out_stream) child_out = kal_stream{ o.out_stream->handle() };
     // A channel is one way: the first end reads what the second writes.
     if (in_how == stdio::pipe) {
-        if (const int rc = kal_process_channel(&child_in, &s->input); rc != kal_ok)
+        if (const int rc = kal_process_pipe(&child_in, &s->input); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's input"));
         s->input_open = true; release.push_back(child_in);
     } else if (in_how == stdio::null && device) {
@@ -364,7 +364,7 @@ result<process> process::spawn(const spawn_options& o) {
         child_in = n->child; nulls.push_back(*n);
     }
     if (out_how == stdio::pipe) {
-        if (const int rc = kal_process_channel(&s->output, &child_out); rc != kal_ok)
+        if (const int rc = kal_process_pipe(&s->output, &child_out); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's output"));
         s->output_open = true; release.push_back(child_out);
     } else if (out_how == stdio::null && device) {
@@ -383,7 +383,7 @@ result<process> process::spawn(const spawn_options& o) {
         else if (null_at & kal::process::null_out_flag.bits) null_at |= kal::process::null_err_flag.bits;
         else child_err = child_out;
     } else if (err_how == stdio::pipe) {
-        if (const int rc = kal_process_channel(&s->error, &child_err); rc != kal_ok)
+        if (const int rc = kal_process_pipe(&s->error, &child_err); rc != kal_ok)
             return fail_streams(from_kal(rc, "making the program's error output"));
         s->error_open = true; release.push_back(child_err);
     } else if (err_how == stdio::null && device) {
@@ -409,7 +409,7 @@ result<process> process::spawn(const spawn_options& o) {
     std::vector<const char*> envp; std::vector<kal_uintptr> envp_lens;
     for (const auto& e : environment) { envp.push_back(e.data()); envp_lens.push_back(e.size()); }
 
-    const kal_uintptr props = kal_process_props();
+    const kal_uintptr props = kal::process::properties().bits;
     const bool bind = o.bound_lifetime && (props & kal::process::bound_lifetime.bits) != 0;
     if (o.one_string && (props & kal::process::one_string.bits) == 0)
         return fail_streams(error{ errc::not_supported,
@@ -421,8 +421,8 @@ result<process> process::spawn(const spawn_options& o) {
         std::vector<kal_file> records;
         std::vector<kal_preopen> preopens;
         ~granted() {
-            for (auto d : dirs) kal_fs_close_dir(d);
-            for (auto f : records) kal_fs_close_file(f);
+            for (auto d : dirs) kal::fs::close(d);
+            for (auto f : records) kal::fs::close(f);
         }
     } g;
     if (o.grants) {
@@ -512,11 +512,11 @@ result<process> process::spawn(const spawn_options& o) {
                                      argv.data(), argv_lens.data(), argv.size(),
                                      envp.data(), envp_lens.data(), envp.size(),
                                      &streams, &s->handle);
-    for (auto st : release) kal_process_channel_close(st);
+    for (auto st : release) kal::process::close_pipe(st);
     release.clear();
     for (auto& n : nulls) {
-        if (n.file.h) kal_fs_close_file(n.file);
-        else if (n.channel && n.child.h) kal_process_channel_close(n.child);
+        if (n.file.h) kal::fs::close(n.file);
+        else if (n.channel && n.child.h) kal::process::close_pipe(n.child);
     }
     if (rc == kal_err_no_space) {
         // The system refused the start for the size of what it was given
@@ -550,7 +550,7 @@ result<void> process::write(std::string_view bytes) {
 void process::close_input() {
     if (!state_) return;
     std::lock_guard g(state_->write_lock);
-    if (state_->input_open) { kal_process_channel_close(state_->input); state_->input_open = false; }
+    if (state_->input_open) { kal::process::close_pipe(state_->input); state_->input_open = false; }
 }
 
 result<std::string> process::read_output() {
@@ -638,10 +638,10 @@ void process::end_unit() {
 void process::detach() {
     if (!state_) return;
     close_input();
-    if (state_->output_open) kal_process_channel_close(state_->output);
-    if (state_->error_open) kal_process_channel_close(state_->error);
-    if (state_->has_job) kal_process_job_close(state_->job);
-    kal_process_close(state_->handle);
+    if (state_->output_open) kal::process::close_pipe(state_->output);
+    if (state_->error_open) kal::process::close_pipe(state_->error);
+    if (state_->has_job) kal::process::close(state_->job);
+    kal::process::close(state_->handle);
     state_.reset();
 }
 
@@ -804,7 +804,7 @@ result<program> self() {
     kal_program_info info{};
     info.self_size = sizeof info;
     const int rc = kal_process_info(me, kal::process::info::all, &info);
-    kal_process_close(me);
+    kal::process::close(me);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "naming this program"));
     return program{ info.id, info.started_ns };
 }
@@ -858,7 +858,7 @@ std::string command_line(std::span<const std::string> argv) {
 }  // namespace script
 
 result<void> take_foreground() {
-    if ((kal_process_props() & detail::terminal().foreground_prop) == 0)
+    if ((kal::process::properties().bits & detail::terminal().foreground_prop) == 0)
         return std::unexpected(error{ errc::not_supported, "this system has no terminal foreground to take back" });
     if (const int rc = detail::take_foreground(); rc != kal_ok)
         return std::unexpected(from_kal(rc, "taking the terminal's foreground back"));
@@ -872,7 +872,7 @@ result<program_info> describe(std::uint64_t id) {
     kal_program_info info{};
     info.self_size = sizeof info;
     const int rc = kal_process_info(p, kal::process::info::all, &info);
-    kal_process_close(p);
+    kal::process::close(p);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, std::format("asking about program {}", id)));
     return program_info{ program{ info.id, info.started_ns }, info.cpu_ns, info.ended != 0 };
 }

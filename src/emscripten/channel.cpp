@@ -1,5 +1,5 @@
 // mcpplibs.os.channel on Emscripten: a wasm module starts no program and has no
-// channel (openkal-emscripten provides no openkal.channel); every operation
+// channel (openkal-emscripten provides no openkal.link); every operation
 // answers not_supported.
 module mcpplibs.os.channel;
 
