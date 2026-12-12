@@ -37,7 +37,7 @@ jobs:
           path: deps/openkal
       - uses: actions/checkout@v4
         with:
-          repository: mcpplibs/${{ matrix.backend }}
+          repository: openkal-org/${{ matrix.backend }}
           ref: ${{ matrix.revision }}
           path: deps/backend
       - uses: ilammy/msvc-dev-cmd@v1
