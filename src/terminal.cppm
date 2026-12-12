@@ -63,6 +63,24 @@ private:
     bool passes_output_ = false;
 };
 
+// The terminal's modes as they are now, put back when this goes, whatever changed them meanwhile
+// (0.4.12): a program that starts another which makes the terminal raw leaves it as it found it
+// even where that other was ended before it could put it back. Nothing is changed when it is
+// kept; errc::not_supported where the input is not a terminal.
+class kept_mode {
+public:
+    static result<kept_mode> keep();
+    kept_mode() = default;
+    kept_mode(kept_mode&&) noexcept;
+    kept_mode& operator=(kept_mode&&) noexcept;
+    kept_mode(const kept_mode&) = delete;
+    kept_mode& operator=(const kept_mode&) = delete;
+    ~kept_mode();
+private:
+    std::uintptr_t input_ = 0, output_ = 0;
+    bool active_ = false, output_active_ = false;
+};
+
 }  // namespace mcpplibs::os::terminal
 
 namespace mcpplibs::os::terminal::sys {

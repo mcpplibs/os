@@ -111,4 +111,35 @@ raw_mode& raw_mode::operator=(raw_mode&& o) noexcept {
 
 raw_mode::~raw_mode() { restore(active_, previous_, output_active_, previous_output_); }
 
+result<kept_mode> kept_mode::keep() {
+    kept_mode k;
+    kal_uintptr in = 0, out = 0;
+    if (const int rc = kal_terminal_get_mode(kal_stdin(), &in); rc != kal_ok)
+        return std::unexpected(from_kal(rc, "reading the terminal's mode"));
+    k.input_ = in;
+    k.active_ = true;
+    if (kal_terminal_get_mode(kal_stdout(), &out) == kal_ok) {
+        k.output_ = out;
+        k.output_active_ = true;
+    }
+    return k;
+}
+
+kept_mode::kept_mode(kept_mode&& o) noexcept
+    : input_(o.input_), output_(o.output_), active_(std::exchange(o.active_, false)),
+      output_active_(std::exchange(o.output_active_, false)) {}
+
+kept_mode& kept_mode::operator=(kept_mode&& o) noexcept {
+    if (this != &o) {
+        restore(active_, input_, output_active_, output_);
+        input_ = o.input_;
+        output_ = o.output_;
+        active_ = std::exchange(o.active_, false);
+        output_active_ = std::exchange(o.output_active_, false);
+    }
+    return *this;
+}
+
+kept_mode::~kept_mode() { restore(active_, input_, output_active_, output_); }
+
 }  // namespace mcpplibs::os::terminal

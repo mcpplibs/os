@@ -14,6 +14,10 @@
   `raw_mode::passes_output()` says whether the environment gave it. openkal
   0.26.4's `KAL_TERM_PASS_OUTPUT`, written as its value so the package keeps its
   openkal range: an implementation that predates it reads it back as clear.
+- **The terminal's modes kept (`terminal::kept_mode::keep()`).** The modes as
+  they are now, put back when the object goes whatever changed them meanwhile:
+  a program that starts another which makes the terminal raw leaves it as it
+  found it even where the other was ended before it could put it back.
 
 ## 0.4.11
 

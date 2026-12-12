@@ -133,7 +133,9 @@ it writes reach the display as written --- a line feed not made a carriage retur
 line feed --- and `raw_mode::passes_output()` says whether the environment gave it
 (openkal 0.26.4). `channel::stream::standard(which)` is a view of this program's own
 standard input, output or error that can be sent on a channel without giving it up, so a
-caller hands its terminal to the program that runs the command.
+caller hands its terminal to the program that runs the command. `terminal::kept_mode::keep()`
+puts the terminal's modes back as they were found, for the program that starts the one that
+makes it raw and must leave it as found even where that one was ended first.
 
 ## A terminal's foreground, and none (0.4.11)
 

@@ -24,3 +24,15 @@ UTest dirs_terminal_tests{"dirs_terminal", [] {
     expect(os::terminal::foreground() == os::terminal::foreground(os::terminal::stream::in))
         << "the foreground of the input is the foreground";
 }};
+
+// The terminal's modes kept and put back (0.4.12): where the input is a terminal they are read and
+// nothing changes; where it is not, there is nothing to keep and the answer says so.
+UTest terminal_kept_mode_test{"terminal_kept_mode", [] {
+    namespace terminal = mcpplibs::os::terminal;
+    auto kept = terminal::kept_mode::keep();
+    if (terminal::interactive(terminal::stream::in)) {
+        expect(static_cast<bool>(kept));
+    } else {
+        expect(!static_cast<bool>(kept));
+    }
+}};
