@@ -10,6 +10,7 @@ export import mcpplibs.os.platform;
 export import mcpplibs.os.error;
 export import mcpplibs.os.env;
 export import mcpplibs.os.fs;
+export import mcpplibs.os.file;
 export import mcpplibs.os.process;
 export import mcpplibs.os.interrupt;
 export import mcpplibs.os.stdio;

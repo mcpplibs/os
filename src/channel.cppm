@@ -82,6 +82,11 @@ public:
 
     // For the implementation: takes a stream of openkal's.
     static stream adopt(std::uintptr_t h) noexcept { stream s; s.h_ = h; s.held_ = true; return s; }
+    // A view of a stream another object holds (a file's, `file::stream()'): usable while that
+    // object is, and closing the view closes nothing (0.4.14).
+    static stream view(std::uintptr_t h) noexcept {
+        stream s; s.h_ = h; s.held_ = h != 0; s.owned_ = false; return s;
+    }
     std::uintptr_t handle() const noexcept { return h_; }
 
 private:

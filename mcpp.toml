@@ -53,13 +53,13 @@ sources = ["src/kal/interrupt.cpp"]
 
 # The optional interfaces this package uses, each named on a system by
 # references the link must answer: the system's store of secrets (`keyring',
-# openkal.secret) and the channel that carries handles (`channel', openkal.conn's
-# message shape). An ok image imports them weakly, since its loader's
-# implementation may provide neither (src/openkal/{keyring,channel}.cpp);
+# openkal.secret), the channel that carries handles (`channel', openkal.conn's
+# message shape) and a file's contents mapped (`file', openkal.map, 0.4.14). An ok image imports them weakly, since its loader's
+# implementation may provide none of them (src/openkal/{keyring,channel,map}.cpp);
 # Emscripten has none (src/emscripten). The terminal's foreground is
 # openkal.process's, the same on a system and in an image.
 [target.'cfg(any(linux, macos, windows))'.build]
-sources = ["src/kal/keyring.cpp", "src/kal/channel.cpp", "src/kal/foreground.cpp"]
+sources = ["src/kal/keyring.cpp", "src/kal/channel.cpp", "src/kal/foreground.cpp", "src/kal/map.cpp"]
 
 # Where the user is (`locale'): the environment and the zoneinfo files on every
 # target but Windows, which answers from kernel32 (src/windows/locale.cpp).

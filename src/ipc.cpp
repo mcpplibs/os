@@ -9,6 +9,7 @@ import openkal.timeout;
 import mcpplibs.os.error;
 import mcpplibs.os.fs;
 import mcpplibs.os.dirs;
+import mcpplibs.os.file;
 
 namespace mcpplibs::os::ipc {
 
@@ -40,15 +41,19 @@ kal_u64 ns(std::chrono::milliseconds t) {
 
 }  // namespace
 
-result<connection> connection::connect(const std::filesystem::path& directory, std::string_view name) {
+result<connection> connection::connect(const std::filesystem::path& directory, std::string_view name,
+                                       carrying what) {
     auto p = directory_of(directory, name, "connecting to");
     if (!p) return std::unexpected(p.error());
-    const auto [c, rc] = kal::conn::open(kal::conn::stream, kal::conn::at(p->dir, name.data(), name.size()));
+    const bool handles = what == carrying::handles;
+    const auto [c, rc] = kal::conn::open(handles ? kal::conn::handles : kal::conn::stream,
+                                         kal::conn::at(p->dir, name.data(), name.size()));
     const std::string doing = p->doing;
     release(*p);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
+    out.handles_ = handles;
     return out;
 }
 
@@ -58,9 +63,10 @@ connection connection::adopt(std::uintptr_t c) {
     return out;
 }
 
-connection::connection(connection&& o) noexcept : conn_(std::exchange(o.conn_, 0)) {}
+connection::connection(connection&& o) noexcept
+    : conn_(std::exchange(o.conn_, 0)), handles_(std::exchange(o.handles_, false)) {}
 connection& connection::operator=(connection&& o) noexcept {
-    if (this != &o) { close(); conn_ = std::exchange(o.conn_, 0); }
+    if (this != &o) { close(); conn_ = std::exchange(o.conn_, 0); handles_ = std::exchange(o.handles_, false); }
     return *this;
 }
 connection::~connection() { close(); }
@@ -98,6 +104,58 @@ result<void> connection::write(std::string_view bytes) {
     return {};
 }
 
+result<void> connection::write(std::string_view bytes, std::span<const file* const> files) {
+    if (!conn_) return std::unexpected(error{ errc::closed, "writing a local connection" });
+    if (!handles_ && !files.empty())
+        return std::unexpected(error{ errc::invalid, "writing files on a connection that carries bytes alone" });
+    std::lock_guard g(write_lock_);
+    std::vector<kal_handle> carried;
+    carried.reserve(files.size());
+    for (const file* f : files) {
+        if (!f || !*f) return std::unexpected(error{ errc::invalid, "writing a file that is not open" });
+        carried.push_back(kal_handle{ kal::kind::file, static_cast<kal_uintptr>(f->handle()) });
+    }
+    // The files go beside the first byte; what a short send left goes after them, alone.
+    bool first = true;
+    while (!bytes.empty() || first) {
+        kal_message m{ sizeof(kal_message), const_cast<char*>(bytes.data()), bytes.size(),
+                       first ? carried.data() : nullptr, first ? carried.size() : 0 };
+        kal_uintptr sent = 0;
+        if (const int rc = kal_conn_send(kal_conn{ conn_ }, &m, &sent); rc != kal_ok)
+            return std::unexpected(from_kal(rc, "writing a local connection"));
+        first = false;
+        bytes.remove_prefix(std::min<std::size_t>(sent, bytes.size()));
+    }
+    return {};
+}
+
+result<received> connection::read_with(std::size_t at_most) {
+    if (!conn_) return received{};
+    if (!handles_) {
+        auto r = read(at_most);
+        if (!r) return std::unexpected(r.error());
+        return received{ std::move(*r), {} };
+    }
+    kal_uintptr most_bytes = 0, most_handles = 0;
+    if (const int rc = kal_conn_limits(kal::conn::handles.bits, &most_bytes, &most_handles); rc != kal_ok)
+        return std::unexpected(from_kal(rc, "reading a local connection with handles"));
+    std::string bytes(at_most, '\0');
+    std::vector<kal_handle> slots(most_handles);
+    kal_message m{ sizeof(kal_message), bytes.data(), bytes.size(), slots.data(), slots.size() };
+    if (const int rc = kal_conn_recv(kal_conn{ conn_ }, &m); rc != kal_ok) {
+        if (rc == kal_err_closed) return received{};
+        return std::unexpected(from_kal(rc, "reading a local connection with handles"));
+    }
+    received out;
+    bytes.resize(m.len);
+    out.bytes = std::move(bytes);
+    for (std::size_t i = 0; i < m.count; ++i) {
+        if (slots[i].kind == kal::kind::file) out.files.push_back(file::adopt(static_cast<std::uintptr_t>(slots[i].h)));
+        else kal_close(slots[i]);   // a stream with handles conveys files only (clause 7.22)
+    }
+    return out;
+}
+
 void connection::shutdown_write() {
     if (conn_) kal::conn::shutdown(kal_conn{ conn_ }, kal::conn::shut::write);
 }
@@ -110,18 +168,20 @@ void connection::close() {
     if (conn_) { kal::conn::close(kal_conn{ conn_ }); conn_ = 0; }
 }
 
-result<listener> listener::listen(const std::filesystem::path& directory, std::string_view name) {
+result<listener> listener::listen(const std::filesystem::path& directory, std::string_view name,
+                                   carrying what) {
     auto p = directory_of(directory, name, "listening at");
     if (!p) return std::unexpected(p.error());
     const kal_place at = kal::conn::at(p->dir, name.data(), name.size());
-    auto [l, rc] = kal::conn::listen(kal::conn::stream, at);
+    const auto shape = what == carrying::handles ? kal::conn::handles : kal::conn::stream;
+    auto [l, rc] = kal::conn::listen(shape, at);
     if (rc == kal_err_exists) {
         // Left behind, or in use: in use answers a connection.
-        if (const auto probe = kal::conn::open(kal::conn::stream, at); probe.e == kal_ok) {
+        if (const auto probe = kal::conn::open(shape, at); probe.e == kal_ok) {
             kal::conn::close(probe.c);
         } else {
             kal_fs_remove(p->dir, name.data(), name.size());
-            const auto again = kal::conn::listen(kal::conn::stream, at);
+            const auto again = kal::conn::listen(shape, at);
             l = again.l;
             rc = again.e;
         }
@@ -131,14 +191,20 @@ result<listener> listener::listen(const std::filesystem::path& directory, std::s
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
     listener out;
     out.listener_ = static_cast<std::uintptr_t>(l.h);
+    out.handles_ = what == carrying::handles;
     out.where_ = directory / fs::from_utf8(name);
     return out;
 }
 
 listener::listener(listener&& o) noexcept
-    : listener_(std::exchange(o.listener_, 0)), where_(std::move(o.where_)) {}
+    : listener_(std::exchange(o.listener_, 0)), handles_(std::exchange(o.handles_, false)), where_(std::move(o.where_)) {}
 listener& listener::operator=(listener&& o) noexcept {
-    if (this != &o) { close(); listener_ = std::exchange(o.listener_, 0); where_ = std::move(o.where_); }
+    if (this != &o) {
+        close();
+        listener_ = std::exchange(o.listener_, 0);
+        handles_ = std::exchange(o.handles_, false);
+        where_ = std::move(o.where_);
+    }
     return *this;
 }
 listener::~listener() { close(); }
@@ -149,6 +215,7 @@ result<connection> listener::accept() {
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
+    out.handles_ = handles_;
     return out;
 }
 
@@ -160,6 +227,7 @@ result<std::optional<connection>> listener::accept_for(std::chrono::milliseconds
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
+    out.handles_ = handles_;
     return std::optional<connection>{ std::move(out) };
 }
 

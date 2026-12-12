@@ -13,6 +13,22 @@
   no longer weak. The implementations are the first of each written against
   openkal 0.27: openkal-linux 0.28, openkal-macos 0.25, openkal-windows 0.24 and
   openkal-emscripten 0.16.
+- **A file, memory with no name, and a connection that carries handles** --- what a
+  program needs to speak another program's protocol itself (Wayland's shared-memory
+  buffers and keymaps), through openkal alone:
+  - `mcpplibs.os.file`: `file::open` (with `open_mode`: read, write, create, truncate,
+    append), `file::anonymous(size)` (openkal 0.27's `KAL_OPEN_ANONYMOUS`), `read`,
+    `write`, `size`, and `file::stream()`, a view a started program's output can be
+    given (`spawn_options::out_stream`); `mapping::map(file, size)`, the file's first
+    bytes shared with every program that maps it (openkal.map: bound on a system,
+    weakly in an image, not supported on Emscripten).
+  - `ipc::carrying::handles`: a listener and a connection of openkal.conn's
+    `KAL_CONN_HANDLES` shape; `write(bytes, files)` sends files beside the first byte,
+    `read_with` returns the bytes and the files that came beside them. Not supported
+    where the environment has no such convention (Windows).
+  - `channel::stream::view`, a stream another object holds, closed by that object.
+  No native value is handed out: a program that gives a C library a descriptor makes
+  it in that library's binding.
 
 ## 0.4.13
 
