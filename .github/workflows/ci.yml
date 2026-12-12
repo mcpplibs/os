@@ -18,11 +18,10 @@ name: CI
 # stand for itself in its tests' graph, which mcpp does from 2026.11.9.1; it also
 # resolves within the platform's version group (an earlier mcpp takes the newest
 # member of a range and then refuses it against the group), and checks/hosted's
-# platform, openkal-platform 0.32.3, needs 2026.11.17.1 or later. The ok images
-# (MCPP_PLATFORM) select openkal-platform 0.24 and its OpenKal 0.24
-# implementation, musl 0.28 and C++ runtime 0.19 group; checks/hosted selects
-# 0.32.3, the first group that holds the keyring's floors with a C library
-# whose macOS program exports nothing. The library
+# platform needs 2026.11.17.1 or later. The ok images and checks/hosted select
+# openkal-platform 0.33, the openkal 0.27 family's group, by its branch until it is
+# released (0.4.14): the images' runner binds openkal.secret, so one runner runs
+# every suite, the store of secrets included. The library
 # itself needs 2026.10.27.1 or later, the first that selects a platform
 # (SPEC-013). A dispatch may name a branch of mcpp instead (`mcpp_ref'), which
 # the latest released mcpp builds and which is then used.
@@ -274,19 +273,19 @@ jobs:
     name: tests as ok images (built once)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      # openkal 0.24.0, which this release is written against, in the group of
-      # openkal-platform 0.24.4: its C++ run-time keeps the volume of a
-      # normalized name (openkal-llvm-runtime 0.19.2, which the long-spelling
-      # tests of 0.3.1 need on Windows), and its tools are openkal-ld and
-      # openkal-run 0.5.3, whose okrun enters an image in its convention's
-      # floating-point state.
-      MCPP_PLATFORM: openkal-platform@0.24.4
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # THE IMAGES' PLATFORM (0.4.14): openkal-platform's branch, which names the openkal 0.27
+      # family by its branches (its C library, C++ run-time, tools and runner) until 0.33.0 is
+      # released; the table selects it for every ok row.
+      - name: The platform of the ok rows
+        run: |
+          printf '\n[target.%s]\nplatform = { name = "openkal-platform", git = "https://github.com/openkal-org/openkal-platform.git", branch = "eco/converge" }\n' \
+            "'cfg(os = \"openkal\")'" >> mcpp.toml
+          tail -3 mcpp.toml
       - name: Install xlings
         run: |
           curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
@@ -308,14 +307,19 @@ jobs:
             [ -n "$built" ] || { echo "::error::mcpp did not build"; exit 1; }
             echo "$(cd "$(dirname "$built")" && pwd)" >> "$GITHUB_PATH"
           fi
-      # The platform's runner here binds no openkal.secret (openkal-run 0.5.3,
-      # before openkal 0.26.2): the image imports it weakly, runs, and is told
-      # there is no store it can reach (src/openkal/keyring.cpp).
+      # The platform's runner binds openkal.secret: the images reach the system's store of secrets,
+      # a store of the run's own (a private session bus with a scratch gnome-keyring), and keep, read
+      # and remove a secret in it.
       - name: The suites, run here and built for the other architecture
         env:
-          OS_EXPECT_KEYRING: not_supported
+          OS_EXPECT_KEYRING: available
+          OS_KEYRING_WRITES: '1'
         run: |
           set -euo pipefail
+          sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
+          sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+          git clone --quiet --depth 1 --branch 0.27.4 https://github.com/openkal-org/openkal-linux.git "$RUNNER_TEMP/okl"
+          eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
           mcpp test --target x86_64-openkal 2>&1 | tee tests.log
           for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not pass as an image"; exit 1; }
@@ -335,15 +339,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      # openkal 0.24.0, which this release is written against, in the group of
-      # openkal-platform 0.24.4: its C++ run-time keeps the volume of a
-      # normalized name (openkal-llvm-runtime 0.19.2, which the long-spelling
-      # tests of 0.3.1 need on Windows), and its tools are openkal-ld and
-      # openkal-run 0.5.3, whose okrun enters an image in its convention's
-      # floating-point state.
-      MCPP_PLATFORM: openkal-platform@0.24.4
-      # Its runner binds no openkal.secret (above).
-      OS_EXPECT_KEYRING: not_supported
+      # The platform's runner binds openkal.secret (above): on Linux a store of the run's own, on
+      # macOS and Windows the CI machine's.
+      OS_EXPECT_KEYRING: available
+      OS_KEYRING_WRITES: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -388,11 +387,12 @@ jobs:
             PATH="$(cd "$(dirname "$built")" && pwd):$PATH"
             echo "$(cd "$(dirname "$built")" && pwd)" >> "$GITHUB_PATH"
           fi
-          # The platform's runner, as this machine's configuration of the
-          # target names it: the platform's toolchain installed, its tools
-          # built (mcpp SPEC-013 §13).
+          # The platform's runner, as a project selecting the platform's branch for the
+          # row names it: the platform's toolchain installed, its tools built (mcpp
+          # SPEC-013 §13).
           t='${{ matrix.arch }}-openkal'
-          cd "$RUNNER_TEMP"   # outside the sparse checkout: the configuration of no project
+          mkdir -p "$RUNNER_TEMP/runner-of-row" && cd "$RUNNER_TEMP/runner-of-row"   # outside the sparse checkout
+          printf '[package]\nname = "runner-of-row"\nversion = "0.1.0"\n\n[target.%s]\nplatform = { name = "openkal-platform", git = "https://github.com/openkal-org/openkal-platform.git", branch = "eco/converge" }\n' "$t" > mcpp.toml
           mcpp toolchain install --target "$t"
           py=python3; command -v python3 > /dev/null 2>&1 && python3 -c '' 2>/dev/null || py=python
           okrun=$(mcpp self env --target "$t" --format json | $py -c 'import json,sys; print(json.load(sys.stdin)["data"]["runner"]["program"] or "")')
@@ -401,6 +401,12 @@ jobs:
       - name: The same bytes, every suite
         run: |
           set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/openkal-org/openkal-linux.git "$RUNNER_TEMP/okl"
+            eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          fi
           a='${{ matrix.arch }}'
           if command -v sha256sum > /dev/null; then (cd out && sha256sum -c SHA256SUMS)
           else (cd out && shasum -a 256 -c SHA256SUMS); fi
@@ -411,31 +417,6 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
-      # THE SAME IMAGE, A RUNNER THAT BINDS openkal.secret (0.4.10): okrun 0.7.4,
-      # the runner of openkal-platform 0.32.3. The image above was told there is
-      # no store; through this runner it reaches the system's, a store of the
-      # run's own on Linux (a private session bus with a scratch gnome-keyring)
-      # and the CI machine's elsewhere, and keeps, reads and removes a secret.
-      - name: The keyring through okrun 0.7.4
-        env:
-          MCPP_PLATFORM: openkal-platform@0.32.3
-          OS_EXPECT_KEYRING: available
-          OS_KEYRING_WRITES: '1'
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
-            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
-            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/openkal-org/openkal-linux.git "$RUNNER_TEMP/okl"
-            eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
-          fi
-          t='${{ matrix.arch }}-openkal'
-          # outside the sparse checkout: the configuration of no project
-          ( cd "$RUNNER_TEMP" && mcpp toolchain install --target "$t" )
-          py=python3; command -v python3 > /dev/null 2>&1 && python3 -c '' 2>/dev/null || py=python
-          okrun=$(cd "$RUNNER_TEMP" && mcpp self env --target "$t" --format json | $py -c 'import json,sys; print(json.load(sys.stdin)["data"]["runner"]["program"] or "")')
-          [ -n "$okrun" ] && [ "$okrun" != "$OKRUN" ] || { echo "::error::the runner of openkal-platform 0.32.3 was not located"; exit 1; }
-          "$okrun" "out/${{ matrix.arch }}/keyring_test.oke"
 
   # ── EMSCRIPTEN (`wasm32-emscripten`) ────────────────────────────────────────
   #
