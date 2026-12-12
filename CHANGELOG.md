@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.14
+
+- **openkal 0.27, the converged surface, on every target.** The public API is
+  unchanged; what is beneath it moves to the general operations: a release is
+  `kal_close`, a pipe is `kal_process_pipe` with its ends released as owned
+  streams, an interface's properties are `kal_props`, and `channel`, `ipc` and
+  `net` are `openkal.conn` in its message, local-stream and address shapes. A
+  stream received on a channel arrives as an owned stream (`KAL_KIND_STREAM_OWNED`)
+  and is taken as one. An ok image still imports the optional `openkal.conn` and
+  `openkal.secret` weakly; the terminal's foreground is `openkal.process`'s and is
+  no longer weak. The implementations are the first of each written against
+  openkal 0.27: openkal-linux 0.28, openkal-macos 0.25, openkal-windows 0.24 and
+  openkal-emscripten 0.16.
+
 ## 0.4.13
 
 - **A program started on streams handed over (`spawn_options::in_stream`,

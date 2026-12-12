@@ -1,7 +1,7 @@
 // mcpplibs.os.ipc --- programs on one machine speaking at a name.
 //
-// A listener and a connection meet at a name in a directory (openkal 0.17,
-// `kal_net_listen_at'), reachable by a program that holds the directory and by
+// A listener and a connection meet at a name in a directory (openkal 0.17;
+// openkal.conn's stream shape since 0.27, `kal_conn_listen' at a `kal_place'), reachable by a program that holds the directory and by
 // no other --- unlike an address on the loopback, which every program on the
 // machine reaches. Composed here: the runtime directory (`dirs::runtime'),
 // removal of a name a listener that ended left behind, and the first of
@@ -33,9 +33,9 @@ public:
     // handle itself is released by `close', once nothing uses it.
     void shutdown();
     void close();
-    // A connection openkal made elsewhere (`kal_net_conn', carried as its word),
+    // A connection openkal made elsewhere (a stream-shaped `kal_conn', carried as its word),
     // adopted: this object releases it.
-    static connection adopt(std::uintptr_t kal_net_conn);
+    static connection adopt(std::uintptr_t link);
 private:
     friend class listener;
     std::uintptr_t conn_ = 0;
