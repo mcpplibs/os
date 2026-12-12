@@ -588,3 +588,66 @@ UTest process_tests{"process", [] {
         std::filesystem::remove_all(dir, ec);
     }
 }};
+
+// Streams the caller holds, placed at a started program's positions (0.4.13): the copy reads its
+// input from one pipe and writes its output and error into two others, which stay the caller's.
+UTest process_given_streams_test{"process_given_streams", [] {
+    if (!os::channel::available()) return;
+    auto in = os::channel::stream::pipe();
+    auto out = os::channel::stream::pipe();
+    auto err = os::channel::stream::pipe();
+    expect(fatal(in && out && err));
+    auto o = copy_of_self("echo");
+    o.in_stream = &in->first;
+    o.out_stream = &out->second;
+    o.err_stream = &err->second;
+    auto started = os::process::process::spawn(o);
+    expect(fatal(started.has_value())) << "a program is started on streams it was given"
+                                       << (started ? "" : ": " + started.error().message());
+    // This side's copies of the program's ends go, so each read below meets the end of its pipe.
+    in->first.close();
+    out->second.close();
+    err->second.close();
+    expect(static_cast<bool>(in->second.write("hello")));
+    in->second.close();
+    std::string said, complained;
+    for (auto r = out->first.read(); r && !r->empty(); r = out->first.read()) said += *r;
+    for (auto r = err->first.read(); r && !r->empty(); r = err->first.read()) complained += *r;
+    auto st = started->wait();
+    expect(st && st->code == 7) << "it ran";
+    expect(eq(said, std::string("hello"))) << "reading the input given and writing the output given";
+    expect(eq(complained, std::string("err"))) << "and its error into the stream given for it";
+
+    auto both = os::channel::endpoint::pair();
+    auto beside = os::channel::stream::pipe();
+    expect(fatal(both && beside));
+    auto twice = copy_of_self("echo");
+    twice.input_channel = &both->second;
+    twice.in_stream = &beside->first;
+    auto refused = os::process::process::spawn(twice);
+    expect(!refused && refused.error().code == os::errc::invalid) << "a channel and a stream at one input are refused";
+    os::channel::stream gone;
+    auto unheld = copy_of_self("echo");
+    unheld.in_stream = &gone;
+    auto none = os::process::process::spawn(unheld);
+    expect(!none && none.error().code == os::errc::invalid) << "and a stream that is not held";
+}};
+
+// A program waited for in one thread is ended from another (0.4.13): the call that ends it does not
+// wait for the end it asks for, and the wait then sees it.
+UTest process_ended_while_waited_test{"process_ended_while_waited", [] {
+    auto o = copy_of_self("sleep");
+    o.out = os::process::stdio::null;
+    o.err = os::process::stdio::null;
+    auto started = os::process::process::spawn(o);
+    expect(fatal(started.has_value()));
+    std::optional<os::process::exit_status> seen;
+    std::jthread waiter([&] { if (auto st = started->wait()) seen = *st; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const auto asked = std::chrono::steady_clock::now();
+    started->kill();
+    expect(lt(std::chrono::steady_clock::now() - asked, std::chrono::seconds(1))) << "ending it returns while it is waited for";
+    waiter.join();
+    expect(seen.has_value() && seen->by_environment) << "and the wait sees it ended";
+    expect(lt(std::chrono::steady_clock::now() - asked, std::chrono::seconds(5)));
+}};

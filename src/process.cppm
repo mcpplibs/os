@@ -132,6 +132,15 @@ struct spawn_options {
     // the caller's, to close once the program started. errc::invalid with an
     // `in' other than `inherit'; errc::not_supported where there are no channels.
     const channel::endpoint* input_channel = nullptr;
+    // Streams this program holds, placed at the program's input, output and
+    // error (0.4.13): one received on a channel --- another program's terminal
+    // or pipes, handed over to run something on --- or an end of a `pipe()'.
+    // Each takes its position whatever `stdio' says there, and stays the
+    // caller's. errc::invalid with `input_channel' beside an input stream, and
+    // with a stream that is not held.
+    const channel::stream* in_stream = nullptr;
+    const channel::stream* out_stream = nullptr;
+    const channel::stream* err_stream = nullptr;
     // A unit of the program and everything it starts, which `kill' ends.
     bool own_unit = false;
     // The program ends when this one ends, however this one ends.

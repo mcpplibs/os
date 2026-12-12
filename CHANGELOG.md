@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.13
+
+- **A program started on streams handed over (`spawn_options::in_stream`,
+  `out_stream`, `err_stream`).** Streams this program holds --- the terminal or
+  pipes another program sent on a channel, an end of a `pipe()` --- placed at
+  the started program's input, output and error, each whatever `stdio` says at
+  its position; they stay the caller's. An input stream beside `input_channel`
+  is refused, as is a stream that is not held.
+- **A program ended while another thread waits for it.** `process::wait` held
+  the process while it waited, so `terminate` and `kill` from another thread
+  waited for the very end they asked for. It now waits in slices and gives the
+  program up between them; where the system cannot wait with a bound, it waits
+  once as before.
+
 ## 0.4.12
 
 - **This program's standard streams, to hand to another
