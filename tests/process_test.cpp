@@ -365,7 +365,11 @@ UTest process_tests{"process", [] {
             std::vector<os::process::grant> gs;
             gs.push_back({ os::fs::generic_utf8(dir), dir, read_only });
             for (const auto& part : again) {
-                const auto parent = os::fs::absolute(std::filesystem::path(part)).parent_path();
+                // The name is in the host's spelling (`fs::absolute'), which in an ok image on Windows
+                // the standard library does not take apart: its parent is found on either separator.
+                const auto whole = os::fs::generic_utf8(os::fs::absolute(std::filesystem::path(part)));
+                const auto cut = whole.find_last_of(os::host() == os::platform::windows ? "/\\" : "/");
+                const auto parent = os::fs::from_utf8(cut == std::string::npos ? std::string{} : whole.substr(0, cut));
                 if (std::ranges::none_of(gs, [&](const auto& g) { return os::fs::same(g.path, parent); }))
                     gs.push_back({ os::fs::generic_utf8(parent), parent, true });
             }

@@ -7,8 +7,15 @@ import mcpplibs.mtest;
 namespace os = mcpplibs::os;
 using namespace mcpplibs::mtest;
 
+// A name no other run of this test uses at once: this program's identifier, or on
+// Emscripten, which names no program (no `openkal.process'), random bytes.
+static std::string run_tag() {
+    if constexpr (os::is_emscripten) return os::random::hex(8).value_or("0");
+    else return std::to_string(os::process::self()->id);
+}
+
 UTest file_tests{"file", [] {
-    const auto dir = std::filesystem::temp_directory_path() / std::format("os-file-{}", os::process::self()->id);
+    const auto dir = std::filesystem::temp_directory_path() / std::format("os-file-{}", run_tag());
     std::filesystem::create_directories(dir);
     {
         auto f = os::file::open(dir / "log", { .read = false, .write = true, .create = true, .append = true });
