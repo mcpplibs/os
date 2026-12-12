@@ -1,6 +1,6 @@
 # mcpplibs.os
 
-A C++ operating-system library over [openkal](https://github.com/mcpplibs/openkal):
+A C++ operating-system library over [openkal](https://github.com/openkal-org/openkal):
 processes, files, the environment, terminals, conventional directories and local IPC,
 with compile-time platform constants and a few platform modules.
 

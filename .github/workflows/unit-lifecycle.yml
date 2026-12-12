@@ -32,7 +32,7 @@ jobs:
       # Immutable commits of openkal and its implementation, never a moving ref.
       - uses: actions/checkout@v4
         with:
-          repository: mcpplibs/openkal
+          repository: openkal-org/openkal
           ref: 0f3f4f5cf035265a8ba7086bd8fcc2e300173b71
           path: deps/openkal
       - uses: actions/checkout@v4

@@ -16,23 +16,23 @@ repo        = "https://github.com/mcpplibs/os"
 # on every target: each implementation below is the first release written
 # against it.
 [dependencies]
-mcpplibs.openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/converge" }   # ">=0.27.0, <0.28.0" once released
+mcpplibs.openkal = { git = "https://github.com/openkal-org/openkal.git", branch = "eco/converge" }   # ">=0.27.0, <0.28.0" once released
 
 [target.linux.dependencies]
-mcpplibs.openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/converge" }   # ">=0.28.0, <0.29.0" once released
+mcpplibs.openkal-linux = { git = "https://github.com/openkal-org/openkal-linux.git", branch = "eco/converge" }   # ">=0.28.0, <0.29.0" once released
 
 [target.macos.dependencies]
-mcpplibs.openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/converge" }   # ">=0.25.0, <0.26.0" once released
+mcpplibs.openkal-macos = { git = "https://github.com/openkal-org/openkal-macos.git", branch = "eco/converge" }   # ">=0.25.0, <0.26.0" once released
 
 [target.windows.dependencies]
-mcpplibs.openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/converge" }   # ">=0.24.0, <0.25.0" once released
+mcpplibs.openkal-windows = { git = "https://github.com/openkal-org/openkal-windows.git", branch = "eco/converge" }   # ">=0.24.0, <0.25.0" once released
 
 # Emscripten (`wasm32-emscripten`): openkal written above the C library, with
 # twelve of openkal's fifteen interfaces. `openkal.process', `openkal.exec' and
 # `openkal.space' are absent, so a program that starts one fails at link
 # naming the symbol; `openkal.task' is present in a `-pthread' link only.
 [target.'cfg(os = "emscripten")'.dependencies]
-mcpplibs.openkal-emscripten = { git = "https://github.com/mcpplibs/openkal-emscripten.git", branch = "eco/converge" }   # ">=0.16.0, <0.17.0" once released
+mcpplibs.openkal-emscripten = { git = "https://github.com/openkal-org/openkal-emscripten.git", branch = "eco/converge" }   # ">=0.16.0, <0.17.0" once released
 
 [targets.os]
 kind = "lib"
