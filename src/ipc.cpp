@@ -4,7 +4,7 @@ import std;
 import openkal.types;
 import openkal.fs;
 import openkal.stream;
-import openkal.link;
+import openkal.conn;
 import openkal.timeout;
 import mcpplibs.os.error;
 import mcpplibs.os.fs;
@@ -43,7 +43,7 @@ kal_u64 ns(std::chrono::milliseconds t) {
 result<connection> connection::connect(const std::filesystem::path& directory, std::string_view name) {
     auto p = directory_of(directory, name, "connecting to");
     if (!p) return std::unexpected(p.error());
-    const auto [c, rc] = kal::link::connect(kal::link::stream, kal::link::at(p->dir, name.data(), name.size()));
+    const auto [c, rc] = kal::conn::open(kal::conn::stream, kal::conn::at(p->dir, name.data(), name.size()));
     const std::string doing = p->doing;
     release(*p);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
@@ -68,7 +68,7 @@ connection::~connection() { close(); }
 result<std::string> connection::read(std::size_t at_most) {
     if (!conn_) return std::string{};
     std::string out(at_most, '\0');
-    const kal_intptr n = kal_stream_read(kal::link::stream_of(kal_link{ conn_ }), out.data(), out.size());
+    const kal_intptr n = kal_stream_read(kal::conn::stream_of(kal_conn{ conn_ }), out.data(), out.size());
     if (n < 0) {
         if (-n == kal_err_closed) return std::string{};
         return std::unexpected(from_kal(static_cast<int>(-n), "reading a local connection"));
@@ -80,7 +80,7 @@ result<std::string> connection::read(std::size_t at_most) {
 result<std::optional<std::string>> connection::read_for(std::chrono::milliseconds t, std::size_t at_most) {
     if (!conn_) return std::optional<std::string>{ std::string{} };
     std::string out(at_most, '\0');
-    const kal_intptr n = kal_timeout_read(kal::link::stream_of(kal_link{ conn_ }), out.data(), out.size(), ns(t));
+    const kal_intptr n = kal_timeout_read(kal::conn::stream_of(kal_conn{ conn_ }), out.data(), out.size(), ns(t));
     if (n < 0) {
         if (-n == kal_err_again) return std::optional<std::string>{};
         if (-n == kal_err_closed) return std::optional<std::string>{ std::string{} };
@@ -93,35 +93,35 @@ result<std::optional<std::string>> connection::read_for(std::chrono::millisecond
 result<void> connection::write(std::string_view bytes) {
     if (!conn_) return std::unexpected(error{ errc::closed, "writing a local connection" });
     std::lock_guard g(write_lock_);
-    const kal_intptr n = kal_stream_write(kal::link::stream_of(kal_link{ conn_ }), bytes.data(), bytes.size());
+    const kal_intptr n = kal_stream_write(kal::conn::stream_of(kal_conn{ conn_ }), bytes.data(), bytes.size());
     if (n < 0) return std::unexpected(from_kal(static_cast<int>(-n), "writing a local connection"));
     return {};
 }
 
 void connection::shutdown_write() {
-    if (conn_) kal::link::shutdown(kal_link{ conn_ }, kal::link::shut::write);
+    if (conn_) kal::conn::shutdown(kal_conn{ conn_ }, kal::conn::shut::write);
 }
 
 void connection::shutdown() {
-    if (conn_) kal::link::shutdown(kal_link{ conn_ }, kal::link::shut::both);
+    if (conn_) kal::conn::shutdown(kal_conn{ conn_ }, kal::conn::shut::both);
 }
 
 void connection::close() {
-    if (conn_) { kal::link::close(kal_link{ conn_ }); conn_ = 0; }
+    if (conn_) { kal::conn::close(kal_conn{ conn_ }); conn_ = 0; }
 }
 
 result<listener> listener::listen(const std::filesystem::path& directory, std::string_view name) {
     auto p = directory_of(directory, name, "listening at");
     if (!p) return std::unexpected(p.error());
-    const kal_place at = kal::link::at(p->dir, name.data(), name.size());
-    auto [l, rc] = kal::link::listen(kal::link::stream, at);
+    const kal_place at = kal::conn::at(p->dir, name.data(), name.size());
+    auto [l, rc] = kal::conn::listen(kal::conn::stream, at);
     if (rc == kal_err_exists) {
         // Left behind, or in use: in use answers a connection.
-        if (const auto probe = kal::link::connect(kal::link::stream, at); probe.e == kal_ok) {
-            kal::link::close(probe.l);
+        if (const auto probe = kal::conn::open(kal::conn::stream, at); probe.e == kal_ok) {
+            kal::conn::close(probe.c);
         } else {
             kal_fs_remove(p->dir, name.data(), name.size());
-            const auto again = kal::link::listen(kal::link::stream, at);
+            const auto again = kal::conn::listen(kal::conn::stream, at);
             l = again.l;
             rc = again.e;
         }
@@ -145,7 +145,7 @@ listener::~listener() { close(); }
 
 result<connection> listener::accept() {
     if (!listener_) return std::unexpected(error{ errc::closed, "accepting on a closed listener" });
-    const auto [c, rc] = kal::link::accept(kal_listener{ listener_ });
+    const auto [c, rc] = kal::conn::accept(kal_listener{ listener_ });
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
@@ -154,7 +154,7 @@ result<connection> listener::accept() {
 
 result<std::optional<connection>> listener::accept_for(std::chrono::milliseconds t) {
     if (!listener_) return std::unexpected(error{ errc::closed, "accepting on a closed listener" });
-    kal_link c{};
+    kal_conn c{};
     const int rc = kal_timeout_accept(kal_listener{ listener_ }, ns(t), &c);
     if (rc == kal_err_again) return std::optional<connection>{};
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
@@ -165,7 +165,7 @@ result<std::optional<connection>> listener::accept_for(std::chrono::milliseconds
 
 void listener::close() {
     if (!listener_) return;
-    kal::link::close(kal_listener{ listener_ });
+    kal::conn::close(kal_listener{ listener_ });
     listener_ = 0;
     if (auto l = fs::locate(where_)) {
         kal_fs_remove(kal_dir{ static_cast<kal_uintptr>(l->directory) }, l->relative.data(), l->relative.size());

@@ -1,6 +1,6 @@
 // mcpplibs.os.channel --- a pair of endpoints that carries messages, each of
-// bytes and of the handles sent with them: openkal.link's message shape with
-// handles (KAL_LINK_MESSAGE | KAL_LINK_HANDLES, openkal 0.27, clause 7.22).
+// bytes and of the handles sent with them: openkal.conn's message shape with
+// handles (KAL_CONN_MESSAGE | KAL_CONN_HANDLES, openkal 0.27, clause 7.22).
 //
 //   using namespace mcpplibs::os;
 //   auto [mine, theirs] = *channel::endpoint::pair();
@@ -35,7 +35,7 @@
 //
 // WHERE THERE IS NONE, `available()' says why: errc::not_supported for a target
 // without one (Emscripten) and for an ok image run by a loader that binds no
-// openkal.link (an implementation without the optional interface).
+// openkal.conn (an implementation without the optional interface).
 export module mcpplibs.os.channel;
 
 import std;
@@ -177,9 +177,9 @@ private:
 }  // namespace mcpplibs::os::channel
 
 // THE CALLS OF EACH TARGET (src/kal/channel.cpp on a system, src/openkal on an
-// ok image, src/emscripten where there is none): openkal.link's message shape
+// ok image, src/emscripten where there is none): openkal.conn's message shape
 // with handles (openkal 0.27; openkal.channel before it). Each answers
-// kal_err_not_supported where the target or the loader has no openkal.link. `stream_of' is mcpplibs.os.process's too: the endpoint as
+// kal_err_not_supported where the target or the loader has no openkal.conn. `stream_of' is mcpplibs.os.process's too: the endpoint as
 // the stream a start places, zero where there is none.
 export namespace mcpplibs::os::channel::detail {
 std::uintptr_t stream_of(const endpoint& e) noexcept;

@@ -1,4 +1,4 @@
-// mcpplibs.os.channel on a system: openkal.link's message shape with handles
+// mcpplibs.os.channel on a system: openkal.conn's message shape with handles
 // (openkal 0.27) of the implementation the program links, each name a
 // reference the link must answer, as the keyring's are (src/kal/keyring.cpp).
 module mcpplibs.os.channel;
@@ -8,20 +8,20 @@ import openkal.types;
 import openkal.stream;
 import openkal.fs;
 import openkal.process;
-import openkal.link;
+import openkal.conn;
 
 namespace mcpplibs::os::channel::detail {
 
 namespace {
-constexpr auto kShape = kal::link::messages_with_handles;
-kal_link as_link(std::uintptr_t c) { return kal_link{ c }; }
-kal_place at(std::uintptr_t dir, std::string_view name) { return kal::link::at(kal_dir{ dir }, name.data(), name.size()); }
+constexpr auto kShape = kal::conn::messages_with_handles;
+kal_conn as_conn(std::uintptr_t c) { return kal_conn{ c }; }
+kal_place at(std::uintptr_t dir, std::string_view name) { return kal::conn::at(kal_dir{ dir }, name.data(), name.size()); }
 }  // namespace
 
 bool bound() noexcept { return true; }
 
 int pair(std::uintptr_t& a, std::uintptr_t& b) {
-    const auto r = kal::link::pair(kShape);
+    const auto r = kal::conn::pair(kShape);
     if (r.e == kal_ok) { a = r.a.h; b = r.b.h; }
     return r.e;
 }
@@ -31,56 +31,56 @@ int send(std::uintptr_t c, const void* bytes, std::size_t len, const carried* ha
     kal_message m{ sizeof(kal_message), const_cast<void*>(bytes), len,
                    const_cast<kal_handle*>(reinterpret_cast<const kal_handle*>(handles)), count };
     kal_uintptr sent = 0;
-    return kal_link_send(as_link(c), &m, &sent);
+    return kal_conn_send(as_conn(c), &m, &sent);
 }
 
 int receive(std::uintptr_t c, void* bytes, std::size_t room, std::size_t& len, carried* handles, std::size_t slots,
             std::size_t& count) {
     kal_message m{ sizeof(kal_message), bytes, room, reinterpret_cast<kal_handle*>(handles), slots };
-    const int rc = kal_link_receive(as_link(c), &m);
+    const int rc = kal_conn_recv(as_conn(c), &m);
     len = m.len;
     count = m.count;
     return rc;
 }
 
-void close(std::uintptr_t c) noexcept { kal::link::close(as_link(c)); }
+void close(std::uintptr_t c) noexcept { kal::conn::close(as_conn(c)); }
 
 int limits(std::size_t& bytes, std::size_t& handles) {
     kal_uintptr b = 0, h = 0;
-    const int rc = kal_link_limits(kShape.bits, &b, &h);
+    const int rc = kal_conn_limits(kShape.bits, &b, &h);
     bytes = b;
     handles = h;
     return rc;
 }
 
 int adopt_input(std::uintptr_t& c) {
-    const auto r = kal::link::adopt(kal_stdin(), kShape);
-    if (r.e == kal_ok) c = r.l.h;
+    const auto r = kal::conn::adopt(kal_stdin(), kShape);
+    if (r.e == kal_ok) c = r.c.h;
     return r.e;
 }
 
 int listen_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& l) {
-    const auto r = kal::link::listen(kShape, at(dir, name));
+    const auto r = kal::conn::listen(kShape, at(dir, name));
     if (r.e == kal_ok) l = r.l.h;
     return r.e;
 }
 
 int accept(std::uintptr_t l, std::uintptr_t& c) {
-    const auto r = kal::link::accept(kal_listener{ l });
-    if (r.e == kal_ok) c = r.l.h;
+    const auto r = kal::conn::accept(kal_listener{ l });
+    if (r.e == kal_ok) c = r.c.h;
     return r.e;
 }
 
 int connect_at(std::uintptr_t dir, std::string_view name, std::uintptr_t& c) {
-    const auto r = kal::link::connect(kShape, at(dir, name));
-    if (r.e == kal_ok) c = r.l.h;
+    const auto r = kal::conn::open(kShape, at(dir, name));
+    if (r.e == kal_ok) c = r.c.h;
     return r.e;
 }
 
-void close_listener(std::uintptr_t l) noexcept { kal::link::close(kal_listener{ l }); }
+void close_listener(std::uintptr_t l) noexcept { kal::conn::close(kal_listener{ l }); }
 
 std::uintptr_t stream_of(const endpoint& e) noexcept {
-    return e ? kal::link::stream_of(as_link(e.handle())).h : 0;
+    return e ? kal::conn::stream_of(as_conn(e.handle())).h : 0;
 }
 
 int pipe(std::uintptr_t& read, std::uintptr_t& write) {

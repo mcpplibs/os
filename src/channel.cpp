@@ -16,7 +16,7 @@ constexpr int kNotSupported = 7;   // kal_err_not_supported
 error none(int rc, std::string_view what) {
     if (rc == kNotSupported)
         return error{ errc::not_supported,
-                      std::format("{} (this program's openkal has no openkal.link: a target without one, "
+                      std::format("{} (this program's openkal has no openkal.conn: a target without one, "
                                   "or a loader whose implementation provides none)", what), rc };
     return from_kal(rc, what);
 }

@@ -12,7 +12,7 @@ repo        = "https://github.com/mcpplibs/os"
 # own C and C++ runtime. A program that wants the standalone arrangement, or
 # the image arrangement of `<arch>-openkal`, selects it in its own manifest.
 #
-# openkal 0.27, the converged surface (one kal_close, kal_props, openkal.link),
+# openkal 0.27, the converged surface (one kal_close, kal_props, openkal.conn),
 # on every target: each implementation below is the first release written
 # against it.
 [dependencies]
@@ -53,7 +53,7 @@ sources = ["src/kal/interrupt.cpp"]
 
 # The optional interfaces this package uses, each named on a system by
 # references the link must answer: the system's store of secrets (`keyring',
-# openkal.secret) and the channel that carries handles (`channel', openkal.link's
+# openkal.secret) and the channel that carries handles (`channel', openkal.conn's
 # message shape). An ok image imports them weakly, since its loader's
 # implementation may provide neither (src/openkal/{keyring,channel}.cpp);
 # Emscripten has none (src/emscripten). The terminal's foreground is
