@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.12
+
+- **This program's standard streams, to hand to another
+  (`channel::stream::standard(which)`).** A view of standard input, output or
+  error (0, 1, 2) that can be sent on a channel and is not closed when the view
+  goes: a program that hands its terminal to another --- a session's caller, a
+  broker's --- sends its own three streams and keeps them.
+- **What is written reaches the display as written
+  (`terminal::raw_options::pass_output`).** Raw mode asks as well, on the stream
+  this program writes, that a line feed not be made a carriage return and a line
+  feed, for a program that relays another terminal's output;
+  `raw_mode::passes_output()` says whether the environment gave it. openkal
+  0.26.4's `KAL_TERM_PASS_OUTPUT`, written as its value so the package keeps its
+  openkal range: an implementation that predates it reads it back as clear.
+
 ## 0.4.11
 
 - **A channel that carries handles (`channel`).** `channel::endpoint::pair()`

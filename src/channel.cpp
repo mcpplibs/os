@@ -74,8 +74,17 @@ stream& stream::operator=(stream&& other) noexcept {
         close();
         h_ = std::exchange(other.h_, 0);
         held_ = std::exchange(other.held_, false);
+        owned_ = std::exchange(other.owned_, true);
     }
     return *this;
+}
+
+stream stream::standard(int which) noexcept {
+    stream s;
+    s.h_ = detail::standard_stream(which);
+    s.held_ = which >= 0 && which <= 2;
+    s.owned_ = false;
+    return s;
 }
 
 result<std::string> stream::read(std::size_t most) {
@@ -99,7 +108,7 @@ result<void> stream::write(std::string_view bytes) {
 }
 
 void stream::close() noexcept {
-    if (held_) detail::close_stream(h_);
+    if (held_ && owned_) detail::close_stream(h_);
     held_ = false;
     h_ = 0;
 }

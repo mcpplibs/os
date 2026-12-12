@@ -144,6 +144,15 @@ int pipe(std::uintptr_t& read, std::uintptr_t& write) {
 
 void close_stream(std::uintptr_t s) noexcept { kal_process_channel_close(kal_stream{ s }); }
 
+std::uintptr_t standard_stream(int which) noexcept {
+    switch (which) {
+        case 0: return kal_stdin().h;
+        case 1: return kal_stdout().h;
+        case 2: return kal_stderr().h;
+        default: return 0;
+    }
+}
+
 void release(const carried& c) noexcept {
     if (c.kind == kDir) kal_fs_close_dir(kal_dir{ c.h });
     else if (c.kind == kFile) kal_fs_close_file(kal_file{ c.h });

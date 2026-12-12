@@ -39,7 +39,12 @@ bool foreground(stream s);
 // system, none altered --- until destroyed, when the previous mode returns.
 // `keep_interrupt' leaves the system the keystroke that interrupts the program
 // (Ctrl-C), so a program that reads keys still ends as a person asks (0.2.0).
-struct raw_options { bool keep_interrupt = false; };
+// `pass_output' asks as well that what this program writes reach the display as
+// written --- a line feed is not made a carriage return and a line feed --- for a
+// program that relays another terminal's output (0.4.12, openkal 0.26.4's
+// KAL_TERM_PASS_OUTPUT, on the stream it writes); `passes_output' says whether
+// the environment gave it.
+struct raw_options { bool keep_interrupt = false; bool pass_output = false; };
 class raw_mode {
 public:
     static result<raw_mode> enter(raw_options options = {});
@@ -49,9 +54,13 @@ public:
     raw_mode(const raw_mode&) = delete;
     raw_mode& operator=(const raw_mode&) = delete;
     ~raw_mode();
+    bool passes_output() const noexcept { return passes_output_; }
 private:
     std::uintptr_t previous_ = 0;
+    std::uintptr_t previous_output_ = 0;
     bool active_ = false;
+    bool output_active_ = false;
+    bool passes_output_ = false;
 };
 
 }  // namespace mcpplibs::os::terminal
