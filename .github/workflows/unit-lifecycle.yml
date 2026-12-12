@@ -45,7 +45,7 @@ jobs:
       - name: Install the published build tool (Unix)
         if: runner.os != 'Windows'
         run: |
-          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash -s v2026.10.26.1
+          curl -fsSL https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh | bash -s v2026.12.5.3
           echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
       - name: Install the published build tool (Windows)
         if: runner.os == 'Windows'
