@@ -45,6 +45,10 @@ public:
     // On a connection carrying handles: the bytes with `files' beside their first byte, the files
     // staying this program's. errc::invalid on one carrying bytes alone.
     result<void> write(std::string_view bytes, std::span<const file* const> files);
+    // The same with streams beside the bytes: a pipe's end handed to the other program to write
+    // into or read from (Wayland's data transfer, clause 7.22), each staying this program's; the
+    // other program receives its own.
+    result<void> write(std::string_view bytes, std::span<const channel::stream* const> streams);
     // On a connection carrying handles: one chunk and the files that came beside it, each this
     // program's to close; empty bytes and no file at the end.
     result<received> read_with(std::size_t at_most = 65536);

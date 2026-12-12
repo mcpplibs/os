@@ -24,7 +24,9 @@
     weakly in an image, not supported on Emscripten).
   - `ipc::carrying::handles`: a listener and a connection of openkal.conn's
     `KAL_CONN_HANDLES` shape; `write(bytes, files)` sends files beside the first byte,
-    `read_with` returns the bytes and the files that came beside them. Not supported
+    `write(bytes, streams)` a pipe's end for the other program to write into or read
+    from (a protocol's data transfer), and `read_with` returns the bytes and the files
+    that came beside them (a stream arrives as a file, clause 7.22). Not supported
     where the environment has no such convention (Windows).
   - `channel::stream::view`, a stream another object holds, closed by that object.
   No native value is handed out: a program that gives a C library a descriptor makes

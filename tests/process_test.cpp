@@ -370,7 +370,13 @@ UTest process_tests{"process", [] {
                     gs.push_back({ os::fs::generic_utf8(parent), parent, true });
             }
             o.grants = gs;
-            return os::process::run(o);
+            auto r = os::process::run(o);
+            if (r && r->out != (read_only ? "refused" : "created"))
+            {
+                for (const auto& part : again) std::printf("    started as %s\n", part.c_str());
+                for (const auto& g : gs) std::printf("    granted %s%s\n", g.name.c_str(), g.read_only ? " (read-only)" : "");
+            }
+            return r;
         };
         auto ro = granted(true);
         if (!ro && ro.error().code == os::errc::not_supported) {

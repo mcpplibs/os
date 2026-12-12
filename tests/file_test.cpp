@@ -77,6 +77,33 @@ UTest file_tests{"file", [] {
             const os::file* none[] = { nullptr };
             os::ipc::connection closed;
             expect(!closed.write("x", none)) << "a closed connection writes nothing";
+
+            // A pipe's end carried: the other side writes into it (Wayland's data transfer).
+            std::optional<os::result<os::ipc::received>> sent;
+            std::jthread writer([&] {
+                auto c2 = l->accept();
+                if (!c2) return;
+                sent = c2->read_with();
+                if (*sent && !(*sent)->files.empty()) (void)(*sent)->files.front().write("selection");
+                if (*sent) (*sent)->files.clear();
+            });
+            auto c2 = os::ipc::connection::connect(dir, name, os::ipc::carrying::handles);
+            auto ends = os::channel::stream::pipe();
+            if (c2 && ends) {
+                const os::channel::stream* carried[] = { &ends->second };
+                expect(c2->write("receive", carried).has_value()) << "bytes are written with a stream beside them";
+                ends->second.close();
+            }
+            writer.join();
+            expect(sent && *sent && (*sent)->bytes == "receive") << "and arrive";
+            std::string read;
+            if (ends)
+                for (;;) {
+                    auto r = ends->first.read();
+                    if (!r || r->empty()) break;
+                    read += *r;
+                }
+            expect(read == "selection") << "what the receiver writes into the stream is read from the pipe";
         }
     }
     std::error_code ec;

@@ -104,29 +104,51 @@ result<void> connection::write(std::string_view bytes) {
     return {};
 }
 
+namespace {
+
+// The handles beside the first byte; what a short send left goes after them, alone.
+result<void> send_with(kal_uintptr conn, std::string_view bytes, const std::vector<kal_handle>& carried) {
+    bool first = true;
+    while (!bytes.empty() || first) {
+        kal_message m{ sizeof(kal_message), const_cast<char*>(bytes.data()), bytes.size(),
+                       first ? const_cast<kal_handle*>(carried.data()) : nullptr, first ? carried.size() : 0 };
+        kal_uintptr sent = 0;
+        if (const int rc = kal_conn_send(kal_conn{ conn }, &m, &sent); rc != kal_ok)
+            return std::unexpected(from_kal(rc, "writing a local connection"));
+        first = false;
+        bytes.remove_prefix(std::min<std::size_t>(sent, bytes.size()));
+    }
+    return {};
+}
+
+}  // namespace
+
 result<void> connection::write(std::string_view bytes, std::span<const file* const> files) {
     if (!conn_) return std::unexpected(error{ errc::closed, "writing a local connection" });
     if (!handles_ && !files.empty())
         return std::unexpected(error{ errc::invalid, "writing files on a connection that carries bytes alone" });
-    std::lock_guard g(write_lock_);
     std::vector<kal_handle> carried;
     carried.reserve(files.size());
     for (const file* f : files) {
         if (!f || !*f) return std::unexpected(error{ errc::invalid, "writing a file that is not open" });
         carried.push_back(kal_handle{ kal::kind::file, static_cast<kal_uintptr>(f->handle()) });
     }
-    // The files go beside the first byte; what a short send left goes after them, alone.
-    bool first = true;
-    while (!bytes.empty() || first) {
-        kal_message m{ sizeof(kal_message), const_cast<char*>(bytes.data()), bytes.size(),
-                       first ? carried.data() : nullptr, first ? carried.size() : 0 };
-        kal_uintptr sent = 0;
-        if (const int rc = kal_conn_send(kal_conn{ conn_ }, &m, &sent); rc != kal_ok)
-            return std::unexpected(from_kal(rc, "writing a local connection"));
-        first = false;
-        bytes.remove_prefix(std::min<std::size_t>(sent, bytes.size()));
+    std::lock_guard g(write_lock_);
+    return send_with(conn_, bytes, carried);
+}
+
+result<void> connection::write(std::string_view bytes, std::span<const channel::stream* const> streams) {
+    if (!conn_) return std::unexpected(error{ errc::closed, "writing a local connection" });
+    if (!handles_ && !streams.empty())
+        return std::unexpected(error{ errc::invalid, "writing streams on a connection that carries bytes alone" });
+    std::vector<kal_handle> carried;
+    carried.reserve(streams.size());
+    for (const channel::stream* s : streams) {
+        if (!s || !s->handle()) return std::unexpected(error{ errc::invalid, "writing a stream that is not open" });
+        carried.push_back(kal_handle{ kal::kind::stream, static_cast<kal_uintptr>(s->handle()) });   // as a channel sends one
     }
-    return {};
+    std::lock_guard g(write_lock_);
+    return send_with(conn_, bytes, carried);
 }
 
 result<received> connection::read_with(std::size_t at_most) {
