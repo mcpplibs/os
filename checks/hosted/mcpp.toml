@@ -21,6 +21,14 @@ os = { path = "../.." }
 [target.'cfg(any(linux, macos, windows))']
 platform = "openkal-platform@0.32.5"
 
+# THE OPENKAL 0.27 FAMILY BEFORE ITS PLATFORM GROUP (os 0.4.14): the layers above the
+# implementation are the converged lines of the C library and the C++ run-time, replaced key by
+# key, until openkal-platform 0.33.0 names their releases.
+[target.'cfg(any(linux, macos, windows))'.layers]
+compiler-runtime = { name = "openkal-llvm-runtime", git = "https://github.com/mcpplibs/openkal-llvm-runtime.git", branch = "eco/converge" }
+"c++-abi"        = { name = "openkal-llvm-runtime", git = "https://github.com/mcpplibs/openkal-llvm-runtime.git", branch = "eco/converge" }
+c-abi            = { name = "openkal-musl", git = "https://github.com/mcpplibs/openkal-musl.git", branch = "eco/converge", default-features = false, features = ["posix", "malloc-mimalloc"] }
+
 # The tests are the package's own, each reached by an include from
 # tests/<name>.cpp here (a test program is a file of the package that runs it).
 # CI checks that every test of the package has its counterpart.
