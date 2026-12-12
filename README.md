@@ -125,6 +125,31 @@ sequence that is not UTF-8 with U+FFFD (`text::valid_utf8`, a maximal subpart
 at a time). `windows::console_text_code_page()` and
 `windows::utf8_from_code_page()` are the two facts beneath it.
 
+## A terminal's foreground, and none (0.4.11)
+
+`spawn_options::foreground` gives the started program's unit the foreground of its
+terminal from its first instruction, where this program holds it: a program run in
+a unit of its own (`own_unit`, to be ended whole after a deadline) is not stopped the
+first time it reads the terminal, and `process::take_foreground()` takes the
+foreground back once it has ended --- never from a unit that still has a member.
+`spawn_options::no_terminal` starts a program without a controlling terminal, so a
+question it would ask a person fails at once instead of waiting where nobody answers;
+a terminal among its streams, the foreground beside it and a declared unit that has
+members are refused. Both are openkal 0.26.3 (clauses 7.20, 7.21); a system that cannot
+do them says `errc::not_supported`.
+
+A program started without `spawn_options::cwd` runs in this program's working directory; where
+that directory has been removed (a step's scratch directory, gone), it runs at the root of the
+program's file system instead of being refused as not found (0.4.11).
+
+`interrupt::token()` is a `std::stop_token` asked to stop when a request to end this program arrives
+(0.4.11): a wait takes it (`std::condition_variable_any`, `std::stop_callback`) and wakes at once,
+without polling the stop word. Taking it takes the stop word over, as `interrupt::requested()` does.
+
+A command script (`.bat`, `.cmd`) started on Windows runs through the system's own cmd.exe, and an
+argument cmd would read as its own syntax (`%^&|<>"`, a line break) is refused as `errc::invalid`
+rather than escaped (0.4.11); `process::script` states the rule and the line on every host.
+
 ## Modules
 
 | Module | Contents |
@@ -134,12 +159,13 @@ at a time). `windows::console_text_code_page()` and
 | `mcpplibs.os.env` | variables (names without case on Windows), `NAME=value` entries as overrides (`assignments`), arguments, the program's own image, lists of directories in the host's separator (`split_list`, `join_list`), PATH search with PATHEXT, the kernel layer's version (`kernel_layer`) |
 | `mcpplibs.os.fs` | `write_atomic`, `publish` (no replace), `append`, `sync`, `caps`, `lock`, links, `set_executable`, `stamp_of` (of a node, or of a link itself), `identity_of`, `owner_of`, `writable`, `locate`, `absolute`, `names_a_place`, `canonical`, a bounded `read`; what a volume does, measured (`measure`, `volume_type`), and the operations that follow it (`place`, `exchange`); names in the host's rules without the file system: `generic`, `native`, `extended`, `is_absolute`, `same`, `within`; which names changed (`watcher`: inotify, kqueue, `ReadDirectoryChangesW`; a look when asked in an image and on Emscripten) |
 | `mcpplibs.os.process` | `spawn`, `run` (and with bounds: a hard bound, a grace, a drain, output limits), `exec`, a command line joined as it is for the command interpreter (`one_string`), pipes, both outputs on one pipe, output onto this program's error output, units and `end_unit`, declared units, observation and retirement, bound lifetime, bounded waits and reads; `self`, `describe`, `alive`, `threads` |
-| `mcpplibs.os.interrupt` | `requested`, `wait`, `end_as_requested`, `end_as_output_closed` |
+| `mcpplibs.os.interrupt` | `requested`, `wait`, `token` (a `std::stop_token`), `end_as_requested`, `end_as_output_closed` |
 | `mcpplibs.os.stdio` | the three streams as bytes; a bounded read of input; the output sent to the error stream for a while (`output_to_error`); what a stream is written, kept and taken in parts (`capture`) |
 | `mcpplibs.os.text` | the text another program writes, as UTF-8: `decoder` for an `encoding` (`utf8`, or `console`, the convention of Windows console programs), `valid_utf8` |
 | `mcpplibs.os.terminal` | `interactive`, `size`, `sequences`, `color`, `raw_mode` (with or without the interrupting keystroke), `foreground` |
 | `mcpplibs.os.dirs` | `home`, `config`, `data`, `state`, `cache`, `runtime`, `temp` |
 | `mcpplibs.os.ipc` | a listener and a connection at a name in a directory; `single_instance` |
+| `mcpplibs.os.channel` | a pair of endpoints that carries messages of bytes and handles (channels, streams), whole and in order; an end placed at a started program's input (`spawn_options::input_channel`, `endpoint::from_input`); a channel reached by a name in a directory (`listener::listen` / `accept`, `endpoint::connect`); `available` says why there is none (openkal.channel, 0.4.11) |
 | `mcpplibs.os.net` | loopback TCP |
 | `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), memory and the memory available now, processors (logical, physical, of differing speed), the processor's model |
 | `mcpplibs.os.locale` | where the user is, as the system states it: the region of the user's locale (`region`, `region_of`) and the system's time zone (`time_zone`, `zone_of`), read without the network or a started program |

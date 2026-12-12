@@ -16,23 +16,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The released group the package names (0.4.10: openkal 0.26.2 with
-        # openkal-linux 0.27.4, openkal-macos 0.24.3 and openkal-windows 0.23.3,
-        # the first that provide openkal.secret, which src/kal/keyring.cpp names).
+        # The group the package names (0.4.11: openkal 0.26.3 with openkal-linux
+        # 0.27.5, openkal-macos 0.24.4 and openkal-windows 0.23.5, the first that
+        # provide openkal.channel and the terminal's foreground), at their release
+        # commits.
         include:
-          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 41196cd49780dcde9dd3949efed5954c24adf2ff }
-          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: 056bfea2d57ff3056ff192a8d9c68ac9be8b1280 }
-          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: 95ab392a636ae4f040b2ef6c7d3ceeebf74efcaa }
+          - { os: ubuntu-24.04, backend: openkal-linux, toolchain: gcc@16.1.0, revision: 18d024937195230d623c106d7f77092022e1e2a1 }
+          - { os: macos-15, backend: openkal-macos, toolchain: llvm@23.1.3, revision: cc0bcc8cd9057bffc1aeabdf2ea198d46a9c72ff }
+          - { os: windows-2025, backend: openkal-windows, toolchain: msvc@system, revision: d42776c55bfb5581576255560935dc351c252b3b }
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      # Immutable published OpenKal0.24/backend release commits; no prototype refs.
+      # Immutable commits of openkal and its implementation, never a moving ref.
       - uses: actions/checkout@v4
         with:
           repository: mcpplibs/openkal
-          ref: 616962d339b77773811a02e22562ce24e41a5573
+          ref: 0f3f4f5cf035265a8ba7086bd8fcc2e300173b71
           path: deps/openkal
       - uses: actions/checkout@v4
         with:

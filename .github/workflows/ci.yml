@@ -41,9 +41,13 @@ on:
 env:
   MCPP_SOURCE_REF: ${{ github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF || '' }}
   # 2026.11.3.1: the std module compiled with the platform's words (openkal-platform 0.23.0's
-  # `-fcf-protection=full` refused every `import std` of an earlier mcpp's).
-  MCPP_INSTALL: ${{ (github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF) && 'mcpp' || 'mcpp@2026.11.27.1' }}
-  XLINGS_VERSION: v2026.10.26.1
+  # `-fcf-protection=full` refused every `import std` of an earlier mcpp's). 2026.12.12.1: a
+  # tool of the platform's version group (okld, okrun) is built with the group (mcpp#1075), so
+  # the ok images' tools of mcpp's default platform build over openkal 0.26.3 in the index.
+  MCPP_INSTALL: ${{ (github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF) && 'mcpp' || 'mcpp@2026.12.12.1' }}
+  # The index routes a client older than its floor (index-compat.json, 2026.12.5.1) to a
+  # snapshot without the mcpp above; the bootstrap is a client the current index serves.
+  XLINGS_VERSION: v2026.12.5.3
   XLINGS_NON_INTERACTIVE: '1'
 
 jobs:
@@ -126,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
@@ -138,7 +142,7 @@ jobs:
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -243,7 +247,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service" \
@@ -256,7 +260,7 @@ jobs:
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" ${{ matrix.target }} 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -313,7 +317,7 @@ jobs:
         run: |
           set -euo pipefail
           mcpp test --target x86_64-openkal 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not pass as an image"; exit 1; }
           done
           mcpp test --target aarch64-openkal --no-run
@@ -420,7 +424,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get update -qq > /dev/null
+            sudo apt-get update -qq > /dev/null 2>&1 || echo "::warning::apt-get update: a repository of the runner's failed (the install below decides)"
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
             git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
@@ -485,7 +489,7 @@ jobs:
         run: |
           for t in tests/*_test.cpp; do
             n=$(basename "$t")
-            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp) continue ;; esac
+            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp|script_test.cpp|channel_test.cpp) continue ;; esac
             [ -f "checks/emscripten/tests/$n" ] || { echo "::error::checks/emscripten/tests has no $n"; exit 1; }
           done
       - name: Tests, under node

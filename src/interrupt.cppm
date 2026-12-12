@@ -21,6 +21,13 @@ bool requested();
 // Waits until a request arrives, or until `timeout' passes; whether one did.
 bool wait(std::optional<std::chrono::milliseconds> timeout = std::nullopt);
 
+// A token asked to stop when a request to end this program arrives (0.4.11):
+// what a program's waits take (std::condition_variable_any, std::stop_callback)
+// so that they wake at once rather than poll the stop word. Taking it takes the
+// stop word over, as `requested' does. One source, this program's: never asked
+// to stop where `available' is false.
+std::stop_token token();
+
 // Ends this program as the request ended it; returns only when there was no
 // request, and then does nothing.
 void end_as_requested();

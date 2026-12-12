@@ -1,7 +1,7 @@
 [package]
 namespace   = "mcpplibs"
 name        = "os"
-version     = "0.4.10"
+version     = "0.4.11"
 description = "mcpplibs.os: a C++ operating-system library over openkal --- processes, files, environment, terminals, directories and local IPC, with compile-time platform constants and a few platform modules."
 license     = "Apache-2.0"
 authors     = ["mcpplibs"]
@@ -11,29 +11,33 @@ repo        = "https://github.com/mcpplibs/os"
 # one implementation per target, in the arrangement that borrows the program's
 # own C and C++ runtime. A program that wants the standalone arrangement, or
 # the image arrangement of `<arch>-openkal`, selects it in its own manifest.
+#
+# openkal is the range the platforms' version groups hold: what this package
+# names of a later openkal is in the units of each target, and a system's comes
+# with the floors of its implementation (below).
 [dependencies]
-openkal = ">=0.24.0, <0.27.0"
+mcpplibs.openkal = ">=0.24.0, <0.27.0"
 
-# THE FLOORS ARE THE SYSTEM'S STORE OF SECRETS (0.4.10, `keyring'): the first
-# release of each implementation that provides openkal.secret (openkal 0.26.2),
-# which src/kal/keyring.cpp names. An ok image states no implementation and
-# imports the interface weakly (src/openkal/keyring.cpp), so the openkal above
-# stays the range its platform's version group may hold.
+# THE FLOORS ARE THE FIRST RELEASES OF EACH IMPLEMENTATION THAT PROVIDE WHAT
+# src/kal names: openkal.secret (openkal 0.26.2, `keyring', 0.4.10), and
+# openkal.channel with the terminal's foreground (openkal 0.26.3, 0.4.11). An ok
+# image states no implementation and imports them weakly (src/openkal), so the
+# openkal above stays the range its platform's version group may hold.
 [target.linux.dependencies]
-openkal-linux = ">=0.27.4, <0.28.0"
+mcpplibs.openkal-linux = ">=0.27.5, <0.28.0"
 
 [target.macos.dependencies]
-openkal-macos = ">=0.24.3, <0.25.0"
+mcpplibs.openkal-macos = ">=0.24.4, <0.25.0"
 
 [target.windows.dependencies]
-openkal-windows = ">=0.23.3, <0.24.0"
+mcpplibs.openkal-windows = ">=0.23.5, <0.24.0"
 
 # Emscripten (`wasm32-emscripten`): openkal written above the C library, with
 # twelve of openkal's fifteen interfaces. `openkal.process', `openkal.exec' and
 # `openkal.space' are absent, so a program that starts one fails at link
 # naming the symbol; `openkal.task' is present in a `-pthread' link only.
 [target.'cfg(os = "emscripten")'.dependencies]
-openkal-emscripten = ">=0.13.0, <0.16.0"
+mcpplibs.openkal-emscripten = ">=0.13.0, <0.16.0"
 
 [targets.os]
 kind = "lib"
@@ -52,11 +56,15 @@ sources = ["src/*.cppm", "src/*.cpp"]
 [target.'cfg(not(os = "emscripten"))'.build]
 sources = ["src/kal/interrupt.cpp"]
 
-# The system's store of secrets (`keyring', 0.4.10): openkal.secret of the
-# implementation, named by references the link must answer. An ok image imports
-# it weakly (src/openkal/keyring.cpp); Emscripten has none (src/emscripten).
+# What openkal added after the version an ok image may be built against, each
+# named by references the link must answer: the system's store of secrets
+# (`keyring', 0.4.10, openkal.secret), the channel that carries handles
+# (`channel', 0.4.11, openkal.channel) and the terminal's foreground with the
+# start without one (0.4.11, openkal 0.26.3). An ok image imports them weakly
+# (src/openkal/{keyring,channel,foreground}.cpp); Emscripten has none
+# (src/emscripten).
 [target.'cfg(any(linux, macos, windows))'.build]
-sources = ["src/kal/keyring.cpp"]
+sources = ["src/kal/keyring.cpp", "src/kal/channel.cpp", "src/kal/foreground.cpp"]
 
 # Where the user is (`locale'): the environment and the zoneinfo files on every
 # target but Windows, which answers from kernel32 (src/windows/locale.cpp).

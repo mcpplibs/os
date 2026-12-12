@@ -174,6 +174,18 @@ int run_errand(std::string_view errand) {
         (void)os::stdio::write_error("tail");
         return 0;
     }
+    if (errand == "token") {
+        // A wait that only the request can end, woken by the token at once.
+        const auto stop = os::interrupt::token();
+        (void)os::stdio::write_output("armed\n");
+        std::mutex m;
+        std::condition_variable_any cv;
+        std::unique_lock lock(m);
+        (void)cv.wait_for(lock, stop, std::chrono::seconds(20), [] { return false; });
+        if (!stop.stop_requested()) return 4;
+        (void)os::stdio::write_output("woken\n");
+        return 5;
+    }
     if (errand == "interrupt") {
         (void)os::stdio::write_output(os::interrupt::available() ? "armed\n" : "none\n");
         os::interrupt::wait(std::chrono::seconds(20));
@@ -234,6 +246,19 @@ UTest process_tests{"process", [] {
         auto r = os::process::run(o);
         expect(r && r->out == "mcpplibs-os-cwd-probe") << "a program runs in the directory it is given";
     }
+    if (os::host() != os::platform::windows && !os::is_emscripten) {
+        // A directory removed under this program: the start is not refused.
+        const auto before = std::filesystem::current_path();
+        const auto gone = std::filesystem::temp_directory_path() / "mcpplibs-os-cwd-gone";
+        std::filesystem::create_directories(gone);
+        std::filesystem::current_path(gone);
+        std::filesystem::remove(gone);
+        auto o = copy("cwd");
+        auto r = os::process::run(o);
+        std::filesystem::current_path(before);
+        expect(r && r->out.empty()) << "a program started from a removed directory runs at the system's root"
+                                    << (r ? "" : ": " + r.error().message());
+    }
     {
         auto o = copy("sleep");
         o.out = os::process::stdio::null;
@@ -250,6 +275,35 @@ UTest process_tests{"process", [] {
             p->kill();
             auto st = p->wait();
             expect(st && !st->success()) << "and the unit, ended, does not report success";
+        }
+    }
+    {
+        // 0.4.11 (openkal 0.26.3): a program without a controlling terminal, and the
+        // terminal's foreground. A system that has neither says not_supported.
+        auto o = copy("say");
+        o.in = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        o.no_terminal = true;
+        auto r = os::process::run(o);
+        if (!r && r.error().code == os::errc::not_supported) {
+            expect(true) << "this system starts no program without a controlling terminal";
+        } else {
+            expect(r && r->out == "said") << "a program started without a controlling terminal runs";
+            o.own_unit = true;
+            o.foreground = true;
+            r = os::process::run(o);
+            expect(!r && r.error().code == os::errc::invalid)
+                << "and does not also hold a terminal's foreground";
+        }
+        auto f = copy("say");
+        f.foreground = true;
+        auto g = os::process::run(f);
+        expect(!g && (g.error().code == os::errc::invalid || g.error().code == os::errc::not_supported))
+            << "a foreground asked for without a unit is refused";
+        if (!os::terminal::interactive(os::terminal::stream::in)) {
+            auto t = os::process::take_foreground();
+            expect(!t && (t.error().code == os::errc::invalid || t.error().code == os::errc::not_supported))
+                << "no foreground is taken back for an input that is not a terminal";
         }
     }
     {
@@ -365,6 +419,20 @@ UTest process_tests{"process", [] {
             } else {
                 expect(st && st->by_environment) << "and ends as the request would have ended it";
             }
+        }
+    }
+    if (os::interrupt::available() && os::is_posix) {
+        auto o = copy("token");
+        auto p = os::process::process::spawn(o);
+        if (p) {
+            auto first = p->read_output();
+            expect(first && first->starts_with("armed")) << "a program takes its stop token";
+            p->terminate();
+            std::string rest;
+            for (;;) { auto c = p->read_output(); if (!c || c->empty()) break; rest += *c; }
+            auto st = p->wait();
+            expect(rest.find("woken") != std::string::npos && st && st->code == 5 && !st->by_environment)
+                << "a request to end wakes a wait on the token at once, and the program finishes as it chooses";
         }
     }
     {

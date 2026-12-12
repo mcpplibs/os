@@ -10,6 +10,7 @@ export module mcpplibs.os.process;
 
 import std;
 export import mcpplibs.os.error;
+import mcpplibs.os.channel;
 
 export namespace mcpplibs::os::process {
 
@@ -117,13 +118,20 @@ struct spawn_options {
     // The arguments after the first; the first is `argv0', or the program's name.
     std::vector<std::string> args;
     std::optional<std::string> argv0;
-    // Where the program runs; empty for this program's own working directory.
+    // Where the program runs; empty for this program's own working directory,
+    // or the root of the program's file system where that has been removed (0.4.11).
     std::filesystem::path cwd;
     // This program's environment, with each override applied: a value sets
     // the variable and nothing removes it. `clear_env' starts from nothing.
     std::vector<std::pair<std::string, std::optional<std::string>>> env;
     bool clear_env = false;
     stdio in = stdio::inherit, out = stdio::pipe, err = stdio::pipe;
+    // One end of a channel, placed at the program's input: the program takes it
+    // with `channel::endpoint::from_input()', and every further handle reaches
+    // it as a message (0.4.11, openkal 0.26.3, clause 7.22). The endpoint stays
+    // the caller's, to close once the program started. errc::invalid with an
+    // `in' other than `inherit'; errc::not_supported where there are no channels.
+    const channel::endpoint* input_channel = nullptr;
     // A unit of the program and everything it starts, which `kill' ends.
     bool own_unit = false;
     // The program ends when this one ends, however this one ends.
@@ -148,7 +156,55 @@ struct spawn_options {
     // have begun retirement. end_unit/kill then end this entire unit, including
     // its owner if the owner is a member.
     owned_unit* declared_unit = nullptr;
+    // The program's unit holds the foreground of its terminal from its first
+    // instruction, where this program holds it (0.4.11, openkal 0.26.3, clause
+    // 7.20): a program run in a unit of its own --- to be ended whole --- is not
+    // stopped the first time it reads the terminal. It needs a unit (`own_unit'
+    // or `declared_unit'); errc::invalid without one. `take_foreground' takes it
+    // back once the program has ended. errc::not_supported where the system
+    // cannot give it.
+    bool foreground = false;
+    // The program has no controlling terminal: a question it would ask a person
+    // fails at once instead of waiting where nobody answers (0.4.11, openkal
+    // 0.26.3, clause 7.21). errc::invalid with a terminal among its streams (give
+    // it the null device or pipes), with `foreground', and with a declared unit
+    // that has members; errc::not_supported where the system cannot start one so.
+    bool no_terminal = false;
 };
+
+// Takes the foreground of this program's terminal back once the program given
+// it (`spawn_options::foreground') has ended (0.4.11, openkal 0.26.3). Never from
+// a program that is running: errc::permission while the unit holding it has a
+// member, as for a program in the background of the terminal --- and the program
+// given it counts until its `process' is destroyed or detached, so take it back
+// after that (openkal 0.26.3, clause 7.20); nothing happens
+// where this program holds it already. errc::invalid where this program's input
+// is not a terminal; errc::not_supported where the system has no such act.
+result<void> take_foreground();
+
+// WINDOWS' COMMAND SCRIPTS (0.4.11). A `.bat' or `.cmd' file runs only through
+// the command interpreter, which reads its arguments as its own syntax: `%'
+// expands, `^' escapes, `&' and `|' chain, `<' and `>' redirect, and `"' ends a
+// quoted span whatever quoting the caller applied (the class of CVE-2024-24576).
+// No escape exists for `%' on a command line, so such an argument is refused,
+// not escaped. On Windows `spawn' applies this to the program it starts --- named
+// or found on PATH by PATHEXT --- through the system's own cmd.exe; the rules are
+// stated on every host so that a program can say beforehand what would be refused.
+namespace script {
+// Whether `program' is a command script (`.bat', `.cmd', any case).
+bool is_script(const std::filesystem::path& program);
+// The first of `args' holding `%^&|<>"', a carriage return or a line feed,
+// described ("argument N ..."); empty when none.
+std::string interpreter_problem(std::span<const std::string> args);
+// The same for a start: empty when argv[0] is not a script or every argument
+// passes; otherwise the problem, naming the script.
+std::string problem(std::span<const std::string> argv);
+// What follows cmd.exe to run argv[0], a script, with the rest:
+// `/d /v:off /s /c ""<script>" <args>"' --- /d skips AutoRun, /v:off keeps `!'
+// literal, /s strips exactly the outer quote pair; an argument with white space
+// or a delimiter (`,;=') is quoted, backslashes stay (cmd does not read them).
+std::string command_line(std::span<const std::string> argv);
+}  // namespace script
 
 // How a program ended: the status it returned, or, ended by its environment
 // (a signal, a console interrupt, a forced end), that condition's number.
@@ -317,3 +373,18 @@ result<void> replace_image(const std::filesystem::path& program,
 // What `resources' reports, asked of the system (src/<os>/exec.cpp).
 result<usage> resources(of who);
 }  // namespace mcpplibs::os::process::sys
+
+// THE TERMINAL'S FOREGROUND AND A START WITHOUT ONE (openkal 0.26.3, clauses 7.20
+// and 7.21), from the unit of each target: src/kal/foreground.cpp on a system,
+// src/openkal/foreground.cpp in an ok image --- built against the openkal of its
+// platform's version group, which may predate them, so the act is imported weakly
+// and the bits are clause 3's --- and src/emscripten, which starts no program.
+namespace mcpplibs::os::process::detail {
+struct terminal_bits {
+    std::uintptr_t foreground_prop = 0, foreground_flag = 0;     // KAL_PROCESS_PROP_FOREGROUND, KAL_SPAWN_FOREGROUND
+    std::uintptr_t no_terminal_prop = 0, no_terminal_flag = 0;   // KAL_PROCESS_PROP_NO_TERMINAL, KAL_SPAWN_NO_TERMINAL
+};
+terminal_bits terminal() noexcept;
+// kal_process_job_foreground(kal_stdin(), nullptr).
+int take_foreground();
+}  // namespace mcpplibs::os::process::detail

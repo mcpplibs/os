@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.4.11
+
+- **A channel that carries handles (`channel`).** `channel::endpoint::pair()`
+  makes two ends of a channel; `send` a message of bytes with channels and
+  streams, `receive` the next one whole, in the order sent, and `errc::closed`
+  once the other end has gone. A handle sent stays the sender's; the receiver
+  gets one of its own. `channel::stream` is a stream this program holds (a
+  `pipe()`, or one received). `process::spawn_options::input_channel` places an
+  end at a started program's input, which takes it with
+  `endpoint::from_input()`; every further handle reaches it as a message. A
+  program reaches one it did not start at a name in a directory both hold:
+  `channel::listener::listen(dir, name)` and `accept()`, and
+  `endpoint::connect(dir, name)`, which may send before it is accepted. Over
+  openkal.channel (openkal 0.26.3): a native build names the implementation's
+  calls, so its floors rise to openkal-linux 0.27.5, openkal-macos 0.24.4 and
+  openkal-windows 0.23.5; an ok image imports them weakly and is told
+  `not_supported` by a loader without them; Emscripten has none.
+- **A terminal's foreground, and a program without a controlling terminal.**
+  `spawn_options::foreground` gives a program run in a unit of its own the
+  terminal's foreground from its first instruction, and `take_foreground()`
+  takes it back once the program has ended; `spawn_options::no_terminal` starts
+  a program whose question to a person fails at once (openkal 0.26.3, clauses
+  7.20 and 7.21; an ok image imports the act weakly).
+- **The foreground of the terminal a stream is (`terminal::foreground(stream)`).**
+  A program that writes a sequence or changes a mode asks of the stream it would
+  use: false where it is not a terminal, true where the terminal cannot stop it
+  (not its controlling terminal, or a system without process groups).
+- **A stop token (`interrupt::token()`).** A `std::stop_token` requested when
+  the program is asked to end, woken by the request itself.
+- **Windows' command scripts (`process::script`).** A `.bat` or `.cmd` file is
+  started through the system's cmd.exe with its arguments held to cmd's rule:
+  an argument cmd would read as syntax is `errc::invalid` and nothing runs.
+- **A program started from a removed directory** runs at the root of the file
+  system instead of failing as not found.
+
 ## 0.4.10
 
 - **A secret the system keeps for the user (`keyring`).** `keyring::available()`
