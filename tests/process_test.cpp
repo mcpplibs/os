@@ -238,9 +238,15 @@ UTest process_tests{"process", [] {
             for (;;) { auto c = p->read_output(); if (!c || c->empty()) break; out += *c; }
             auto running = p->try_wait();
             expect(eq(out, std::string("before"))) << "what it wrote before ending its output is read, and nothing after";
-            expect(running && !running->has_value()) << "its reader saw the end while the program still ran";
             auto st = p->wait();
-            expect(st && st->code == 0) << "and the program ended as it chose";
+            if (st && st->code == 3) {
+                // The errand's answer for errc::not_supported.
+                expect(os::is_openkal) << "only an image, whose standard streams are borrowed, declines to end one";
+                std::printf("  (an image does not end its standard output)\n");
+            } else {
+                expect(running && !running->has_value()) << "its reader saw the end while the program still ran";
+                expect(st && st->code == 0) << "and the program ended as it chose";
+            }
         }
     }
     {
