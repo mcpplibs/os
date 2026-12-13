@@ -37,6 +37,8 @@ int divert_to_file(int descriptor, const std::filesystem::path& file) {
     return static_cast<int>(saved);
 }
 
+void release_descriptor(int saved) { k::close(saved); }
+
 void restore_descriptor(int descriptor, int saved) {
     k::dup_onto(saved, descriptor);
     k::close(saved);

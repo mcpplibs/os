@@ -53,6 +53,8 @@ int divert_to_file(int descriptor, const std::filesystem::path& file) {
     return saved;
 }
 
+void release_descriptor(int saved) { _close(saved); }
+
 void restore_descriptor(int descriptor, int saved) {
     _dup2(saved, descriptor);
     _close(saved);

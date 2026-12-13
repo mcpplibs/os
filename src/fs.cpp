@@ -59,7 +59,7 @@ bool same_prefix(std::string_view path, std::string_view prefix, bool fold) {
 
 struct opened_file {
     kal_file f{};
-    ~opened_file() { if (f.h) kal_fs_close_file(f); }
+    ~opened_file() { if (f.h) kal::fs::close(f); }
 };
 
 result<located> where(const std::filesystem::path& p, std::string_view doing) {
@@ -87,7 +87,7 @@ std::string unique_suffix() {
 }
 
 result<void> write_all(kal_file f, std::string_view bytes, std::string_view doing) {
-    const kal_stream s = kal_fs_stream(f);
+    const kal_stream s = kal::fs::stream_of(f);
     std::size_t done = 0;
     while (done < bytes.size()) {
         const kal_intptr n = kal_stream_write(s, bytes.data() + done, bytes.size() - done);
@@ -281,7 +281,7 @@ result<std::string> read_up_to(const std::filesystem::path& file, std::optional<
         const std::size_t at = out.size();
         kal_intptr n = 0;
         out.resize_and_overwrite(at + want, [&](char* p, std::size_t) {
-            n = kal_stream_read(kal_fs_stream(f.f), p + at, want);
+            n = kal_stream_read(kal::fs::stream_of(f.f), p + at, want);
             return at + (n > 0 ? static_cast<std::size_t>(n) : 0);
         });
         if (n < 0) return std::unexpected(from_kal(static_cast<int>(-n), std::format("reading {}", generic_utf8(file))));
@@ -316,12 +316,12 @@ result<std::string> write_beside(const located& l, std::string_view bytes, std::
     int rc = kal_fs_open(dir_of(l), temp.data(), temp.size(), flags.bits, &f.f);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
     if (auto w = write_all(f.f, bytes, doing); !w) {
-        kal_fs_close_file(f.f); f.f = {};
+        kal::fs::close(f.f); f.f = {};
         kal_fs_remove(dir_of(l), temp.data(), temp.size());
         return std::unexpected(w.error());
     }
-    rc = kal_stream_flush(kal_fs_stream(f.f));
-    kal_fs_close_file(f.f); f.f = {};
+    rc = kal_stream_flush(kal::fs::stream_of(f.f));
+    kal::fs::close(f.f); f.f = {};
     if (rc != kal_ok) {
         kal_fs_remove(dir_of(l), temp.data(), temp.size());
         return std::unexpected(from_kal(rc, doing));
@@ -355,7 +355,7 @@ result<published> publish(const std::filesystem::path& file, std::string_view by
     if (up == ".") parent = dir_of(*l);
     else if (kal_fs_open_dir(dir_of(*l), up.data(), up.size(), &parent) == kal_ok) close_parent = true;
     const bool atomic = parent.h && (kal_fs_props(parent) & kal::fs::rename_no_replace.bits) != 0;
-    if (close_parent) kal_fs_close_dir(parent);
+    if (close_parent) kal::fs::close(parent);
 
     if (atomic) {
         auto temp = write_beside(*l, bytes, doing);
@@ -376,7 +376,7 @@ result<published> publish(const std::filesystem::path& file, std::string_view by
     const int rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), flags.bits, &f.f);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
     if (auto w = write_all(f.f, bytes, doing); !w) return std::unexpected(w.error());
-    if (const int fl = kal_stream_flush(kal_fs_stream(f.f)); fl != kal_ok)
+    if (const int fl = kal_stream_flush(kal::fs::stream_of(f.f)); fl != kal_ok)
         return std::unexpected(from_kal(fl, doing));
     return published{ false };
 }
@@ -392,7 +392,7 @@ result<capabilities> caps(const std::filesystem::path& directory) {
         close = true;
     }
     const kal_uintptr p = kal_fs_props(d);
-    if (close) kal_fs_close_dir(d);
+    if (close) kal::fs::close(d);
     capabilities c;
     c.case_sensitive    = (p & kal::fs::case_sensitive.bits) != 0;
     c.links             = (p & kal::fs::links.bits) != 0;
@@ -419,7 +419,7 @@ result<lock> lock::acquire(const std::filesystem::path& file, kind k, bool wait)
     // The whole of the file, now and as it grows: a length of zero is "to the
     // end, wherever that comes to be".
     rc = kal_fs_lock(f, 0, 0, mode.bits);
-    if (rc != kal_ok) { kal_fs_close_file(f); return std::unexpected(from_kal(rc, doing)); }
+    if (rc != kal_ok) { kal::fs::close(f); return std::unexpected(from_kal(rc, doing)); }
     lock out;
     out.file_ = static_cast<std::uintptr_t>(f.h);
     return out;
@@ -435,7 +435,7 @@ void lock::release() noexcept {
     if (!file_) return;
     const kal_file f{ static_cast<kal_uintptr>(file_) };
     kal_fs_unlock(f, 0, 0);
-    kal_fs_close_file(f);
+    kal::fs::close(f);
     file_ = 0;
 }
 
@@ -574,7 +574,7 @@ result<void> append(const std::filesystem::path& file, std::string_view bytes) {
     const int rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), flags.bits, &f.f);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
     // One write: a stream that appends places each write whole at the end.
-    const kal_intptr n = kal_stream_write(kal_fs_stream(f.f), bytes.data(), bytes.size());
+    const kal_intptr n = kal_stream_write(kal::fs::stream_of(f.f), bytes.data(), bytes.size());
     if (n < 0 || static_cast<std::size_t>(n) != bytes.size())
         return std::unexpected(from_kal(n < 0 ? static_cast<int>(-n) : kal_err_io, doing));
     return {};

@@ -277,6 +277,13 @@ public:
     // Released, and left running.
     void detach();
 
+    // For the implementation (os.event): the `kal_process' word; 0 for no program.
+    std::uintptr_t link() const noexcept;
+    // The program's output and error as views of the pipes this object holds (an empty view where
+    // the position is not a pipe), for a queue to read (os.event) while this object is held.
+    channel::stream output_view() const noexcept;
+    channel::stream error_view() const noexcept;
+
 private:
     struct state;
     std::unique_ptr<state> state_;

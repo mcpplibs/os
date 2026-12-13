@@ -1,6 +1,5 @@
 // mcpplibs.os.keyring on a system: openkal.secret of the implementation the
-// program links (openkal-linux 0.27.4, openkal-macos 0.24.3, openkal-windows
-// 0.23.3 and later, the floors mcpp.toml states). Each name is a reference the
+// program links (openkal 0.27's, the floors mcpp.toml states). Each name is a reference the
 // link must answer: a weak one would leave the implementation's object in its
 // archive and the name zero.
 module mcpplibs.os.keyring;
@@ -18,7 +17,7 @@ int open(std::uintptr_t& store) {
     return rc;
 }
 
-void close(std::uintptr_t store) { kal_secret_close(kal_secret_store{ store }); }
+void close(std::uintptr_t store) { kal::secret::close(kal_secret_store{ store }); }
 
 int put(std::uintptr_t store, const key& k, const void* secret, std::size_t len) {
     return kal_secret_put(kal_secret_store{ store }, k.service.data(), k.service.size(), k.account.data(),

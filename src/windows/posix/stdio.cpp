@@ -81,6 +81,18 @@ int divert_to_file(int descriptor, const std::filesystem::path& file) {
     return saved;
 }
 
+// The stream is not given back: the handle kept for it goes too. The C library's
+// descriptor borrowed that handle and never releases it, so until it is closed
+// here the other end does not see this program's end of the stream.
+void release_descriptor(int saved) {
+    ::close(saved);
+    const std::lock_guard lock(guard);
+    if (given.empty()) return;
+    const kept k = given.back();
+    given.pop_back();
+    CloseHandle(k.handle);
+}
+
 void restore_descriptor(int descriptor, int saved) {
     ::dup2(saved, descriptor);
     ::close(saved);

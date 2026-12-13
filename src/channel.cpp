@@ -16,8 +16,8 @@ constexpr int kNotSupported = 7;   // kal_err_not_supported
 error none(int rc, std::string_view what) {
     if (rc == kNotSupported)
         return error{ errc::not_supported,
-                      std::format("{} (this program's openkal has no openkal.channel: a target without one, "
-                                  "or a loader older than openkal 0.26.3)", what), rc };
+                      std::format("{} (this program's openkal has no openkal.conn: a target without one, "
+                                  "or a loader whose implementation provides none)", what), rc };
     return from_kal(rc, what);
 }
 
@@ -30,7 +30,7 @@ struct place {
     place(const place&) = delete;
     place& operator=(const place&) = delete;
     place(place&& o) noexcept : dir(o.dir), owned(std::exchange(o.owned, false)), doing(std::move(o.doing)) {}
-    ~place() { if (owned) kal_fs_close_dir(dir); }
+    ~place() { if (owned) kal::fs::close(dir); }
 };
 
 result<place> directory_of(const std::filesystem::path& d, std::string_view name, std::string_view verb) {
@@ -187,7 +187,7 @@ result<message> endpoint::receive() {
     for (std::size_t i = 0; i < count; ++i) {
         const auto& c = carried[i];
         if (c.kind == detail::kChannel) m.channels.push_back(endpoint::adopt(c.h));
-        else if (c.kind == detail::kStream) m.streams.push_back(stream::adopt(c.h));
+        else if (c.kind == detail::kStreamOwned || c.kind == detail::kStream) m.streams.push_back(stream::adopt(c.h));
         else { detail::release(c); ++m.released; }
     }
     return m;

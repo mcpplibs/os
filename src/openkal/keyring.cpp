@@ -2,19 +2,18 @@
 // SPEC 12.2). A weak import is bound where the loader's implementation provides
 // the interface and is zero otherwise, and the image's requirements are derived
 // from the names it imports other than weakly: the image runs on a loader that
-// binds no openkal.secret --- one older than openkal 0.26.2, or over an
-// implementation without a store --- and there `open' answers not_supported.
+// binds no openkal.secret --- an implementation without a store --- and there
+// `open' answers not_supported.
 //
-// The five names are declared here rather than imported from openkal.secret:
-// an image is built against the openkal of its platform's version group, which
-// may predate the interface. The declarations are clause 3's, with the store's
-// one word passed as the specification passes it.
+// The four names are declared here rather than imported from openkal.secret,
+// so that importing them is weak. The declarations are clause 3's, with the
+// store's one word passed as the specification passes it; a store is released
+// with openkal.stream's kal_close (openkal 0.27), which every loader binds.
 module;
 
 extern "C" {
 struct okos_secret_store { __UINTPTR_TYPE__ h; };
 int  kal_secret_open(okos_secret_store* out) __attribute__((weak));
-void kal_secret_close(okos_secret_store s) __attribute__((weak));
 int  kal_secret_put(okos_secret_store s, const char* service, __UINTPTR_TYPE__ service_len, const char* account,
                     __UINTPTR_TYPE__ account_len, const void* secret, __UINTPTR_TYPE__ len) __attribute__((weak));
 __INTPTR_TYPE__ kal_secret_get(okos_secret_store s, const char* service, __UINTPTR_TYPE__ service_len,
@@ -27,13 +26,15 @@ int  kal_secret_remove(okos_secret_store s, const char* service, __UINTPTR_TYPE_
 module mcpplibs.os.keyring;
 
 import std;
+import openkal.types;
+import openkal.stream;
 
 namespace mcpplibs::os::keyring::detail {
 
 namespace {
 constexpr int kNotSupported = 7;   // kal_err_not_supported
 bool bound() {
-    return kal_secret_open != nullptr && kal_secret_close != nullptr && kal_secret_put != nullptr &&
+    return kal_secret_open != nullptr && kal_secret_put != nullptr &&
            kal_secret_get != nullptr && kal_secret_remove != nullptr;
 }
 }  // namespace
@@ -47,7 +48,7 @@ int open(std::uintptr_t& store) {
 }
 
 void close(std::uintptr_t store) {
-    if (bound()) kal_secret_close(okos_secret_store{ store });
+    if (bound()) kal_close(kal_handle{ 8 /* KAL_KIND_SECRET */, store });
 }
 
 int put(std::uintptr_t store, const key& k, const void* secret, std::size_t len) {

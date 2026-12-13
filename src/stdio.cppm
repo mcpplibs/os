@@ -82,6 +82,13 @@ private:
     std::uintmax_t taken_ = 0;
 };
 
+// THIS PROGRAM WRITES NO MORE TO ITS STANDARD OUTPUT (or error), for good: the program
+// reading it sees its end, and what is written after goes to the null device rather than to a
+// descriptor a later open would reuse. A program that speaks a protocol on its standard streams
+// ends the conversation so (a display that went, 0.4.14). errc::not_supported where the streams
+// cannot be rearranged (an ok image).
+result<void> end(stream which);
+
 }  // namespace mcpplibs::os::stdio
 
 // Each system's own (src/<os>/stdio.cpp): the output descriptor saved and
@@ -94,4 +101,6 @@ bool write_descriptor(int descriptor, std::string_view bytes);
 // `file', created or emptied; put back.
 int divert_to_file(int descriptor, const std::filesystem::path& file);
 void restore_descriptor(int descriptor, int saved);
+// A saved descriptor let go without being put back.
+void release_descriptor(int saved);
 }  // namespace mcpplibs::os::stdio::sys

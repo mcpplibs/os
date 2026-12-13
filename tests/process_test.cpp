@@ -18,6 +18,14 @@ os::process::spawn_options copy_of_self(std::string errand) {
 }
 
 int run_errand(std::string_view errand) {
+    if (errand == "end-output") {
+        // It speaks, ends its output, goes on, and what it writes after reaches nobody.
+        (void)os::stdio::write_output("before");
+        if (!os::stdio::end(os::stdio::stream::output)) return 3;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        (void)os::stdio::write_output("after");
+        return 0;
+    }
     if (errand == "say") {
         (void)os::stdio::write_output("said");
         return 0;
@@ -222,6 +230,26 @@ UTest process_tests{"process", [] {
     auto copy = [](std::string errand) { return copy_of_self(std::move(errand)); };
 
     {
+        // A program that ends its standard output: its reader sees the end before the program does.
+        auto p = os::process::process::spawn(copy("end-output"));
+        expect(p.has_value()) << "a copy is started";
+        if (p) {
+            std::string out;
+            for (;;) { auto c = p->read_output(); if (!c || c->empty()) break; out += *c; }
+            auto running = p->try_wait();
+            expect(eq(out, std::string("before"))) << "what it wrote before ending its output is read, and nothing after";
+            auto st = p->wait();
+            if (st && st->code == 3) {
+                // The errand's answer for errc::not_supported.
+                expect(os::is_openkal) << "only an image, whose standard streams are borrowed, declines to end one";
+                std::printf("  (an image does not end its standard output)\n");
+            } else {
+                expect(running && !running->has_value()) << "its reader saw the end while the program still ran";
+                expect(st && st->code == 0) << "and the program ended as it chose";
+            }
+        }
+    }
+    {
         auto o = copy("echo");
         auto r = os::process::run(o, "hello");
         if (!r) std::printf("  (the start of %s failed: %s)\n", o.program.string().c_str(), r.error().message().c_str());
@@ -365,12 +393,22 @@ UTest process_tests{"process", [] {
             std::vector<os::process::grant> gs;
             gs.push_back({ os::fs::generic_utf8(dir), dir, read_only });
             for (const auto& part : again) {
-                const auto parent = os::fs::absolute(std::filesystem::path(part)).parent_path();
+                // The name is in the host's spelling (`fs::absolute'), which in an ok image on Windows
+                // the standard library does not take apart: its parent is found on either separator.
+                const auto whole = os::fs::generic_utf8(os::fs::absolute(std::filesystem::path(part)));
+                const auto cut = whole.find_last_of(os::host() == os::platform::windows ? "/\\" : "/");
+                const auto parent = os::fs::from_utf8(cut == std::string::npos ? std::string{} : whole.substr(0, cut));
                 if (std::ranges::none_of(gs, [&](const auto& g) { return os::fs::same(g.path, parent); }))
                     gs.push_back({ os::fs::generic_utf8(parent), parent, true });
             }
             o.grants = gs;
-            return os::process::run(o);
+            auto r = os::process::run(o);
+            if (r && r->out != (read_only ? "refused" : "created"))
+            {
+                for (const auto& part : again) std::printf("    started as %s\n", part.c_str());
+                for (const auto& g : gs) std::printf("    granted %s%s\n", g.name.c_str(), g.read_only ? " (read-only)" : "");
+            }
+            return r;
         };
         auto ro = granted(true);
         if (!ro && ro.error().code == os::errc::not_supported) {

@@ -1,5 +1,5 @@
-// The terminal's foreground and a start without one on a system: openkal 0.26.3
-// of the implementation the program links (clauses 7.20 and 7.21).
+// The terminal's foreground and a start without one, on a system and in an ok
+// image: openkal.process's (clauses 7.20 and 7.21).
 module mcpplibs.os.process;
 
 import std;

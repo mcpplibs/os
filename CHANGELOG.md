@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.4.14
+
+- **openkal 0.27, the converged surface, on every target.** The public API is
+  unchanged; what is beneath it moves to the general operations: a release is
+  `kal_close`, a pipe is `kal_process_pipe` with its ends released as owned
+  streams, an interface's properties are `kal_props`, and `channel`, `ipc` and
+  `net` are `openkal.conn` in its message, local-stream and address shapes. A
+  stream received on a channel arrives as an owned stream (`KAL_KIND_STREAM_OWNED`)
+  and is taken as one. An ok image still imports the optional `openkal.conn` and
+  `openkal.secret` weakly; the terminal's foreground is `openkal.process`'s and is
+  no longer weak. The implementations are the first of each written against
+  openkal 0.27: openkal-linux 0.28, openkal-macos 0.25, openkal-windows 0.24 and
+  openkal-emscripten 0.16.
+- **A file, memory with no name, and a connection that carries handles** --- what a
+  program needs to speak another program's protocol itself (Wayland's shared-memory
+  buffers and keymaps), through openkal alone:
+  - `mcpplibs.os.file`: `file::open` (with `open_mode`: read, write, create, truncate,
+    append), `file::anonymous(size)` (openkal 0.27's `KAL_OPEN_ANONYMOUS`), `read`,
+    `write`, `size`, and `file::stream()`, a view a started program's output can be
+    given (`spawn_options::out_stream`); `mapping::map(file, size)`, the file's first
+    bytes shared with every program that maps it (openkal.map: bound on a system,
+    weakly in an image, not supported on Emscripten).
+  - `ipc::carrying::handles`: a listener and a connection of openkal.conn's
+    `KAL_CONN_HANDLES` shape; `write(bytes, files)` sends files beside the first byte,
+    `write(bytes, streams)` a pipe's end for the other program to write into or read
+    from (a protocol's data transfer), and `read_with` returns the bytes and the files
+    that came beside them (a stream arrives as a file, clause 7.22). Not supported
+    where the environment has no such convention (Windows).
+  - `channel::stream::view`, a stream another object holds, closed by that object.
+  No native value is handed out: a program that gives a C library a descriptor makes
+  it in that library's binding.
+- **One thread waits for many sources** (`mcpplibs.os.event`, openkal 0.27.1's
+  `openkal.event`): a `queue` takes a read into a buffer the caller gives, a write, a
+  receive with the files beside it, an accept, and the wait for a started program's
+  end, each with the function to run when it is done; `run_for` runs those functions as
+  the operations complete, and `post` hands a function to the queue's thread from any
+  other. The environment completes what it can (epoll, kqueue, a completion port); a
+  source it does not --- an implementation without the interface, a console, a
+  message-shaped connection on Windows --- is read by a thread of its own, and the
+  function still runs on the queue's thread. A buffer is the queue's until its function
+  runs; `cancel`, or releasing the source, completes the operation with
+  `errc::closed`. `ipc::connection` and `ipc::listener` state their word and what they
+  carry (`link`, `carries_handles`), `connection::adopt` takes what it carries, and
+  `process` states its word (`link`) and gives its output and error as views (`output_view`, `error_view`), for the queue. openkal-linux 0.28.1,
+  openkal-macos 0.25.1 and openkal-windows 0.24.1 provide the interface; an ok image
+  imports it weakly.
+- **A program ends its standard output** (`stdio::end`): what reads it sees the end, and what is
+  written after goes to the null device rather than to a descriptor a later open would reuse --
+  how a program speaking a protocol on its standard streams ends the conversation. Not supported
+  in an ok image.
+
 ## 0.4.13
 
 - **A program started on streams handed over (`spawn_options::in_stream`,
