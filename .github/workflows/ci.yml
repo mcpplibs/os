@@ -283,7 +283,7 @@ jobs:
       # released; the table selects it for every ok row.
       - name: The platform of the ok rows
         run: |
-          printf '\n[target.%s]\nplatform = { name = "openkal-platform", git = "https://github.com/openkal-org/openkal-platform.git", branch = "eco/converge" }\n' \
+          printf '\n[target.%s]\nplatform = "openkal-platform@0.33.0"\n' \
             "'cfg(os = \"openkal\")'" >> mcpp.toml
           tail -3 mcpp.toml
       - name: Install xlings
@@ -392,7 +392,7 @@ jobs:
           # SPEC-013 §13).
           t='${{ matrix.arch }}-openkal'
           mkdir -p "$RUNNER_TEMP/runner-of-row" && cd "$RUNNER_TEMP/runner-of-row"   # outside the sparse checkout
-          printf '[package]\nname = "runner-of-row"\nversion = "0.1.0"\n\n[target.%s]\nplatform = { name = "openkal-platform", git = "https://github.com/openkal-org/openkal-platform.git", branch = "eco/converge" }\n' "$t" > mcpp.toml
+          printf '[package]\nname = "runner-of-row"\nversion = "0.1.0"\n\n[target.%s]\nplatform = "openkal-platform@0.33.0"\n' "$t" > mcpp.toml
           mcpp toolchain install --target "$t"
           py=python3; command -v python3 > /dev/null 2>&1 && python3 -c '' 2>/dev/null || py=python
           okrun=$(mcpp self env --target "$t" --format json | $py -c 'import json,sys; print(json.load(sys.stdin)["data"]["runner"]["program"] or "")')
