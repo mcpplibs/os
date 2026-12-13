@@ -59,8 +59,11 @@ public:
     void shutdown();
     void close();
     // A connection openkal made elsewhere (a stream-shaped `kal_conn', carried as its word),
-    // adopted: this object releases it.
-    static connection adopt(std::uintptr_t link);
+    // adopted: this object releases it. `what' is what it carries.
+    static connection adopt(std::uintptr_t link, carrying what = carrying::bytes);
+    // For the implementation (os.event): the `kal_conn' word, and whether it carries handles.
+    std::uintptr_t link() const noexcept { return conn_; }
+    bool carries_handles() const noexcept { return handles_; }
 private:
     friend class listener;
     std::uintptr_t conn_ = 0;
@@ -86,6 +89,10 @@ public:
     result<connection> accept();
     result<std::optional<connection>> accept_for(std::chrono::milliseconds timeout);
     void close();
+    // For the implementation (os.event): the `kal_listener' word, and whether its connections
+    // carry handles.
+    std::uintptr_t link() const noexcept { return listener_; }
+    bool carries_handles() const noexcept { return handles_; }
 private:
     std::uintptr_t        listener_ = 0;
     bool                  handles_ = false;

@@ -57,9 +57,10 @@ result<connection> connection::connect(const std::filesystem::path& directory, s
     return out;
 }
 
-connection connection::adopt(std::uintptr_t c) {
+connection connection::adopt(std::uintptr_t c, carrying what) {
     connection out;
     out.conn_ = c;
+    out.handles_ = what == carrying::handles;
     return out;
 }
 

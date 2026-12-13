@@ -31,6 +31,21 @@
   - `channel::stream::view`, a stream another object holds, closed by that object.
   No native value is handed out: a program that gives a C library a descriptor makes
   it in that library's binding.
+- **One thread waits for many sources** (`mcpplibs.os.event`, openkal 0.27.1's
+  `openkal.event`): a `queue` takes a read into a buffer the caller gives, a write, a
+  receive with the files beside it, an accept, and the wait for a started program's
+  end, each with the function to run when it is done; `run_for` runs those functions as
+  the operations complete, and `post` hands a function to the queue's thread from any
+  other. The environment completes what it can (epoll, kqueue, a completion port); a
+  source it does not --- an implementation without the interface, a console, a
+  message-shaped connection on Windows --- is read by a thread of its own, and the
+  function still runs on the queue's thread. A buffer is the queue's until its function
+  runs; `cancel`, or releasing the source, completes the operation with
+  `errc::closed`. `ipc::connection` and `ipc::listener` state their word and what they
+  carry (`link`, `carries_handles`), `connection::adopt` takes what it carries, and
+  `process` states its word (`link`), for the queue. openkal-linux 0.28.1,
+  openkal-macos 0.25.1 and openkal-windows 0.24.1 provide the interface; an ok image
+  imports it weakly.
 
 ## 0.4.13
 

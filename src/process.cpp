@@ -203,6 +203,7 @@ struct process::state {
 };
 
 process::process() = default;
+std::uintptr_t process::link() const noexcept { return state_ ? static_cast<std::uintptr_t>(state_->handle.h) : 0; }
 process::process(process&&) noexcept = default;
 process& process::operator=(process&&) noexcept = default;
 

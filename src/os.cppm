@@ -19,6 +19,7 @@ export import mcpplibs.os.terminal;
 export import mcpplibs.os.dirs;
 export import mcpplibs.os.ipc;
 export import mcpplibs.os.channel;
+export import mcpplibs.os.event;
 export import mcpplibs.os.net;
 export import mcpplibs.os.machine;
 export import mcpplibs.os.locale;

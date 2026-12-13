@@ -277,6 +277,9 @@ public:
     // Released, and left running.
     void detach();
 
+    // For the implementation (os.event): the `kal_process' word; 0 for no program.
+    std::uintptr_t link() const noexcept;
+
 private:
     struct state;
     std::unique_ptr<state> state_;
