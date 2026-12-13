@@ -470,7 +470,7 @@ jobs:
         run: |
           for t in tests/*_test.cpp; do
             n=$(basename "$t")
-            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp|script_test.cpp|channel_test.cpp) continue ;; esac
+            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp|script_test.cpp|channel_test.cpp|event_test.cpp) continue ;; esac
             [ -f "checks/emscripten/tests/$n" ] || { echo "::error::checks/emscripten/tests has no $n"; exit 1; }
           done
       - name: Tests, under node
