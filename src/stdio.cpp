@@ -5,6 +5,7 @@ import openkal.types;
 import openkal.stream;
 import openkal.timeout;
 import mcpplibs.os.error;
+import mcpplibs.os.platform;
 
 namespace mcpplibs::os::stdio {
 
@@ -163,6 +164,16 @@ std::string capture::text() {
 result<void> output_to_error::write_original(std::string_view bytes) {
     if (saved_ < 0) return write_output(bytes);
     if (!sys::write_descriptor(saved_, bytes)) return std::unexpected(error{ errc::io, "writing standard output" });
+    return {};
+}
+
+result<void> end(stream which) {
+    const int descriptor = which == stream::output ? 1 : 2;
+    const std::filesystem::path none = is_windows ? "NUL" : "/dev/null";
+    const int saved = sys::divert_to_file(descriptor, none);
+    if (saved < 0)
+        return std::unexpected(error{ errc::not_supported, "ending this program's standard output: its streams cannot be rearranged here" });
+    sys::release_descriptor(saved);
     return {};
 }
 

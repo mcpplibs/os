@@ -18,6 +18,14 @@ os::process::spawn_options copy_of_self(std::string errand) {
 }
 
 int run_errand(std::string_view errand) {
+    if (errand == "end-output") {
+        // It speaks, ends its output, goes on, and what it writes after reaches nobody.
+        (void)os::stdio::write_output("before");
+        if (!os::stdio::end(os::stdio::stream::output)) return 3;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        (void)os::stdio::write_output("after");
+        return 0;
+    }
     if (errand == "say") {
         (void)os::stdio::write_output("said");
         return 0;
@@ -221,6 +229,20 @@ UTest process_tests{"process", [] {
     expect(!again.empty()) << "what starts this program again is known";
     auto copy = [](std::string errand) { return copy_of_self(std::move(errand)); };
 
+    {
+        // A program that ends its standard output: its reader sees the end before the program does.
+        auto p = os::process::process::spawn(copy("end-output"));
+        expect(p.has_value()) << "a copy is started";
+        if (p) {
+            std::string out;
+            for (;;) { auto c = p->read_output(); if (!c || c->empty()) break; out += *c; }
+            auto running = p->try_wait();
+            expect(eq(out, std::string("before"))) << "what it wrote before ending its output is read, and nothing after";
+            expect(running && !running->has_value()) << "its reader saw the end while the program still ran";
+            auto st = p->wait();
+            expect(st && st->code == 0) << "and the program ended as it chose";
+        }
+    }
     {
         auto o = copy("echo");
         auto r = os::process::run(o, "hello");

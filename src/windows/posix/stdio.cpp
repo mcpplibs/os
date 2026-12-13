@@ -81,6 +81,8 @@ int divert_to_file(int descriptor, const std::filesystem::path& file) {
     return saved;
 }
 
+void release_descriptor(int saved) { ::close(saved); }
+
 void restore_descriptor(int descriptor, int saved) {
     ::dup2(saved, descriptor);
     ::close(saved);
