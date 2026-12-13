@@ -59,7 +59,8 @@ public:
                         std::function<void(result<std::size_t>)> done);
     result<ticket> read(const ipc::connection& c, std::span<char> into,
                         std::function<void(result<std::size_t>)> done);
-    // Some of `bytes', as one write moves them: the count written.
+    // All of `bytes', as kal_stream_write moves them: the count, which is the whole buffer, or the
+    // condition that prevented it (openkal clause 7.4).
     result<ticket> write(const channel::stream& s, std::span<const char> bytes,
                          std::function<void(result<std::size_t>)> done);
     result<ticket> write(const ipc::connection& c, std::span<const char> bytes,
