@@ -46,6 +46,10 @@
   `process` states its word (`link`) and gives its output and error as views (`output_view`, `error_view`), for the queue. openkal-linux 0.28.1,
   openkal-macos 0.25.1 and openkal-windows 0.24.1 provide the interface; an ok image
   imports it weakly.
+- **A program ends its standard output** (`stdio::end`): what reads it sees the end, and what is
+  written after goes to the null device rather than to a descriptor a later open would reuse --
+  how a program speaking a protocol on its standard streams ends the conversation. Not supported
+  in an ok image.
 
 ## 0.4.13
 
