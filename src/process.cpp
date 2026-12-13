@@ -204,6 +204,12 @@ struct process::state {
 
 process::process() = default;
 std::uintptr_t process::link() const noexcept { return state_ ? static_cast<std::uintptr_t>(state_->handle.h) : 0; }
+channel::stream process::output_view() const noexcept {
+    return channel::stream::view(state_ && state_->output_open ? static_cast<std::uintptr_t>(state_->output.h) : 0);
+}
+channel::stream process::error_view() const noexcept {
+    return channel::stream::view(state_ && state_->error_open ? static_cast<std::uintptr_t>(state_->error.h) : 0);
+}
 process::process(process&&) noexcept = default;
 process& process::operator=(process&&) noexcept = default;
 

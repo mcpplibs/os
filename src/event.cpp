@@ -189,6 +189,7 @@ result<ticket> either(const std::shared_ptr<core>& c, std::unique_ptr<pending> p
 
 result<ticket> queue::read(const channel::stream& s, std::span<char> into,
                            std::function<void(result<std::size_t>)> done) {
+    if (!s) return std::unexpected(error{ errc::invalid, "reading a stream: none is held" });
     auto p = std::make_unique<pending>();
     p->done = [done](const kal_completion& k) mutable { done(bytes_of(k.result, "reading a stream")); };
     const std::uintptr_t h = s.handle();
@@ -220,6 +221,7 @@ result<ticket> queue::read(const ipc::connection& c, std::span<char> into,
 
 result<ticket> queue::write(const channel::stream& s, std::span<const char> bytes,
                             std::function<void(result<std::size_t>)> done) {
+    if (!s) return std::unexpected(error{ errc::invalid, "writing a stream: none is held" });
     auto p = std::make_unique<pending>();
     p->done = [done](const kal_completion& k) mutable { done(bytes_of(k.result, "writing a stream")); };
     const std::uintptr_t h = s.handle();

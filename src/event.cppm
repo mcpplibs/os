@@ -14,6 +14,9 @@
 // queue; the function runs on the queue's thread either way, and the caller sees no difference
 // but `threads()'.
 //
+// FROM ANY THREAD. An operation may be submitted, cancelled or posted from any thread; the
+// functions run on the one thread that runs the queue (`run_for').
+//
 // THE BUFFER AND THE SOURCE. A buffer given to an operation is the queue's until its function
 // runs; the source stays open until then. Releasing the source (closing the stream, the
 // connection, the listener; dropping the process) completes its operation with errc::closed, and

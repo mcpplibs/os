@@ -43,7 +43,7 @@
   runs; `cancel`, or releasing the source, completes the operation with
   `errc::closed`. `ipc::connection` and `ipc::listener` state their word and what they
   carry (`link`, `carries_handles`), `connection::adopt` takes what it carries, and
-  `process` states its word (`link`), for the queue. openkal-linux 0.28.1,
+  `process` states its word (`link`) and gives its output and error as views (`output_view`, `error_view`), for the queue. openkal-linux 0.28.1,
   openkal-macos 0.25.1 and openkal-windows 0.24.1 provide the interface; an ok image
   imports it weakly.
 
