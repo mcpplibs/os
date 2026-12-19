@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.15
+
+- **`exec` where no image is replaced keeps what a replaced image keeps.** An ok
+  image, and Windows, start the program in a unit bound to this one and end as it
+  ended. The unit now holds the terminal's foreground where this program holds it,
+  so the program reads the terminal without being stopped and the terminal's
+  interrupt reaches it; and a request to end this program (Ctrl-C to its group, a
+  termination of it alone) is passed on to the program. Before, on macOS, whose
+  kernel binds no lifetime (`KAL_SPAWN_BOUND_LIFETIME` is refused there), the
+  program outlived both (measured with mcpp's ok image on macos-15). An end this
+  program cannot observe, a kill, is passed on only where the system binds the
+  lifetime.
+
 ## 0.4.14
 
 - **openkal 0.27, the converged surface, on every target.** The public API is

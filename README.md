@@ -8,7 +8,7 @@ directory conventions, colour policy).
 
 ```toml
 [dependencies]
-mcpplibs.os = "0.4.14"
+mcpplibs.os = "0.4.15"
 ```
 
 ```cpp
