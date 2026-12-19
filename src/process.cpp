@@ -11,6 +11,8 @@ import mcpplibs.os.error;
 import mcpplibs.os.env;
 import mcpplibs.os.fs;
 import mcpplibs.os.channel;
+import mcpplibs.os.interrupt;
+import mcpplibs.os.terminal;
 
 namespace mcpplibs::os::process {
 
@@ -794,15 +796,46 @@ result<void> exec(spawn_options o) {
         r || r.error().code != errc::not_supported)
         return r;   // returned: the image was not replaced
     // No replacement here: the program runs in a unit bound to this one, and
-    // this one ends as it ended.
+    // this one ends as it ended. The unit is given what a replaced image keeps
+    // (0.4.15). The terminal's foreground, where this program holds it: in a
+    // unit of its own the program was stopped the first time it read the
+    // terminal, and the terminal's interrupt reached this program instead of
+    // it. And a request to end this program, passed on: a system that cannot
+    // bind a lifetime (macOS refuses KAL_SPAWN_BOUND_LIFETIME) left the program
+    // running after Ctrl-C or a termination of this one (measured with mcpp's
+    // ok image on macos-15, 2026-12-19). An end this program cannot observe (a
+    // kill) is passed on only where the system binds the lifetime.
     o.own_unit = true;
     o.bound_lifetime = true;
     o.program = program;
+    o.foreground = terminal::interactive(terminal::stream::in) && terminal::foreground(terminal::stream::in);
+    const bool passes = interrupt::available();
+    if (passes) (void)interrupt::requested();   // the request is taken over before the program starts
     auto p = process::spawn(o);
+    if (!p && o.foreground && p.error().code == errc::not_supported) {
+        o.foreground = false;
+        p = process::spawn(o);
+    }
     if (!p) return std::unexpected(p.error());
-    auto st = p->wait();
-    if (!st) return std::unexpected(st.error());
-    std::exit(st->code);
+    std::optional<exit_status> ended;
+    bool passed = false;
+    while (!ended) {
+        if (!passes) {
+            auto st = p->wait();
+            if (!st) return std::unexpected(st.error());
+            ended = *st;
+            break;
+        }
+        auto st = p->wait_for(std::chrono::milliseconds(50));
+        if (!st) return std::unexpected(st.error());
+        if (*st) ended = **st;
+        else if (!passed && interrupt::requested()) { p->terminate(); passed = true; }
+    }
+    if (o.foreground) {
+        p->detach();
+        (void)take_foreground();
+    }
+    std::exit(ended->code);
 }
 
 result<program> self() {
