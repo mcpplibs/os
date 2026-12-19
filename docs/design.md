@@ -176,12 +176,15 @@ would name another system's module on every build. The platform modules in an im
 | `windows::elevated()` | the integrity level `whoami /groups` lists (SID `S-1-16-12288` or `S-1-16-16384`) |
 | `windows::on_dev_drive()` | `fsutil devdrv query <volume>`; not known when the tool answers in another language or refuses |
 | `posix::effective_user()` | `/proc/self/status` on Linux, `/usr/bin/id -u` on macOS; the largest number when neither answers |
+| `fs::owner_of()` (0.4.16) | `stat -L -c %u` on Linux, `stat -L -f %u` on macOS, compared with the effective user; on Windows the owner's SID that PowerShell's `Get-Acl` reads, compared with the user's SID `whoami /user` prints; not known when the program does not answer. openkal defines no owner (its SPEC clause 11 item 6) |
+| `fs::writable()` (0.4.16) | `test -w` on Linux and macOS; true on Windows, as in a native build |
 | `macos::translated()` | `false`: macOS runs images through an aarch64 okrun only |
 | `windows::code_page()`, `console_output_code_page()`, `long_paths_enabled()`, `machine_registry_path()`, `writable_fixed_drive()`, `posix::set_creation_mask()` | not defined: okrun carries an image's streams and names, and the others belong to a native installation |
 | `windows::com`, `macos::objc` | not defined: an image loads no library of the system; ask `if constexpr (os::is_windows)` / `os::is_macos` |
 
 The system's programs are started by absolute name (`%SystemRoot%\System32`, `/usr/bin`), with a
-bound of ten seconds, and each answer is asked once per process. `host()` decides which system's
+bound of ten seconds, and each answer about the process is asked once per process; an answer
+about a node is asked at each call. `host()` decides which system's
 question applies, which is that system's convention; whether a program can be started is
 openkal's capability and is answered by the start itself (openkal SPEC clause 30).
 
