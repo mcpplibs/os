@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.16
+
+- **Who owns a node, in an ok image.** `fs::owner_of` answered "not known" in an
+  image for every node, since openkal defines no owner (its SPEC clause 11 item 6
+  leaves ownership to the environment), and a program that decides by the owner
+  whether to run from a directory refused every one: mcpp's image never reused a
+  machine's xlings home ("its owner cannot be read"). The image now asks the
+  system's own program, as it asks for the effective user: `stat` on Linux and
+  macOS, PowerShell's `Get-Acl` and `whoami` on Windows. `fs::writable` asks
+  `test -w` on Linux and macOS. A program that does not answer leaves the owner
+  not known, as before.
+
 ## 0.4.15
 
 - **`exec` where no image is replaced keeps what a replaced image keeps.** An ok

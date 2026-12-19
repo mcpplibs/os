@@ -185,10 +185,9 @@ UTest fs_tests{"fs", [] {
         (void)os::fs::write(dir / "q", "q");
         expect(os::fs::exchange(dir / "p", dir / "q").has_value()
                   && os::fs::read(dir / "p").value_or("") == "q" && os::fs::read(dir / "q").value_or("") == "p") << "two entries trade places";
-        if (!os::is_openkal) {
-            expect(os::fs::owner_of(dir) == os::fs::owner::this_user) << "a directory this program made is its user's";
-            expect(os::fs::writable(dir)) << "and this user may write it";
-        }
+        // In an image too (0.4.16): the system's program answers what openkal does not define.
+        expect(os::fs::owner_of(dir) == os::fs::owner::this_user) << "a directory this program made is its user's";
+        expect(os::fs::writable(dir)) << "and this user may write it";
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }
