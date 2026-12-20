@@ -2,23 +2,45 @@
 
 ## 0.4.18
 
-- **The memory, in an ok image.** `machine::memory()` and `machine::memory_available()`
-  answered "not known" in an image, whose machine module asked openkal only for the
-  parallelism. openkal states both (`kal_memory_info`, since 0.23), and every system
-  okrun runs on fills them: the most the program may use, the machine's or a smaller
-  limit set on it, and what can be given to it now. A program that sized its work by
-  the memory available took "not known" for none: mcpp's image ran one compiler at a
-  time, a build of 33 translation units took 48 s where the native mcpp took 6.7 s on
-  the same 16 processors.
+- **The resources a program is allowed, one definition in both forms.** On Linux
+  `machine::processors()` counts the processors this program may run on (its
+  affinity mask) bounded by its control groups' CPU quota, rounded up;
+  `machine::memory()` is the machine's memory or a smaller limit of its groups
+  (`memory.max`, `memory.high`, over every ancestor its mount shows; cgroup v1's
+  limits); `machine::memory_available()` is the kernel's estimate, or less where a
+  limited group's room is smaller: its limit less its working set, the memory it
+  holds less its inactive file cache. The accounting is `linux::account`, a pure
+  function of the kernel's files, and `linux::allowed`; a native build and an ok
+  image on Linux both make it. Before, the native build counted every processor
+  online and no group's limit, and an image answered the memory "not known",
+  which mcpp took for none: its image ran one compiler at a time (33 translation
+  units in 48 s, against 6.7 s natively on 16 processors). openkal-linux's
+  `kal_memory_info` counts a group's file cache as used, so its answer falls
+  towards nothing as files are read; it is not asked on Linux. On macOS the
+  memory available is the memory-pressure level of the memory
+  (`kern.memorystatus_level`), as an image is told it there.
 - **A copy that keeps whether the file may be started.** `fs::copy_file(from, to,
-  options)` writes the bytes beside `to`, marks the copy executable where the
-  source is and the volume records it, and renames it onto `to`; `fs::copy_tree`
-  copies a directory so, making its links again or following them. The standard
-  library's copy carries a POSIX mode, which an ok image does not keep: there the
-  copy of a program could not be started, and a copy over an existing file failed,
-  since it changes the mode of the file it opened (`fchmod`, which the image's C
-  library refuses). mcpp's packages lost the loader's execute bit so, and failed on
-  Windows over a previous package (mcpp#1113). `to` is writable whatever `from` is.
+  replace = true)`, in the shape of `rename`, writes the bytes beside `to` under a
+  scratch name taken exclusively, marks it executable where the source is and the
+  volume records it, and renames it onto `to`: a reader meets the old file or the
+  whole new one, and an entry there is replaced as a name (a hard link's other
+  names keep their content; a link is replaced, not the node it reaches). Without
+  replacing it publishes by `place`. Nothing is made durable: a copy synchronised
+  file by file took 22 times as long. `fs::copy_tree` copies a directory so,
+  making its links again or following them. The standard library's copy carries a
+  POSIX mode, which an ok image does not keep: there the copy of a program could
+  not be started, and a copy over an existing file failed, since it changes the
+  mode of the file it opened (`fchmod`, which the image's C library refuses).
+  mcpp's packages lost the loader's execute bit so, and failed on Windows over a
+  previous package (mcpp#1113).
+- **A tree removed whatever its nodes' writability.** `fs::remove_tree` removes
+  the tree, and where the standard library's removal stops at a node the system
+  will not remove (an entry of a directory without its owner's write; a read-only
+  file on Windows) makes every node writable and removes it again: natively
+  through the standard library, in an image through the system's own `chmod` or
+  `attrib`, since openkal has no setter for writability. Measured on Linux, the
+  standard library's removal of a tree with a read-only directory fails natively
+  and in an image.
 
 ## 0.4.17
 

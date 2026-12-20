@@ -29,6 +29,7 @@ constexpr long nr_getrusage = 98,
                nr_kill = 62,
                nr_uname = 63,
                nr_sysinfo = 99,
+               nr_sched_getaffinity = 204,
                nr_statfs = 137,
                nr_renameat2 = 316,
                nr_geteuid = 107, nr_umask = 95,
@@ -88,6 +89,10 @@ namespace mcpplibs::os::linux_kernel {
 long uname(utsname_t* out) { return call(nr_uname, reinterpret_cast<long>(out)); }
 
 long sysinfo(sysinfo_t* out) { return call(nr_sysinfo, reinterpret_cast<long>(out)); }
+
+long sched_getaffinity(unsigned long size, unsigned long* mask) {
+    return call(nr_sched_getaffinity, 0, static_cast<long>(size), reinterpret_cast<long>(mask));
+}
 
 long statfs_type(const char* path, unsigned long long* type) {
     // `struct statfs' of a 64-bit kernel begins with `f_type'; 120 bytes, here 256.

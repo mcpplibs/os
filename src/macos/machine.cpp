@@ -1,5 +1,4 @@
-// mcpplibs.os.machine on macOS: sysctl and the host's statistics, through
-// libSystem (src/macos/darwin.h).
+// mcpplibs.os.machine on macOS: sysctl, through libSystem (src/macos/darwin.h).
 module;
 #include "darwin.h"
 
@@ -32,15 +31,16 @@ std::string arch() {
 
 std::optional<std::uint64_t> memory() { return sysctl_value<std::uint64_t>("hw.memsize"); }
 
+// The memory-pressure level, a percentage of the memory, as an ok image is
+// told it on macOS (openkal-macos's kal_memory_info): what the system could
+// give now without compressing or paging, one definition in both forms
+// (0.4.18). Free and inactive pages, the earlier answer, leave out what the
+// system reclaims at once (purgeable, speculative) and count what it cannot.
 std::optional<std::uint64_t> memory_available() {
-    const unsigned int host = ::mach_host_self();
-    okos_vm_statistics64 vm{};
-    unsigned int count = sizeof vm / sizeof(int);
-    unsigned long page = 0;
-    if (::host_statistics64(host, 4 /* HOST_VM_INFO64 */, reinterpret_cast<int*>(&vm), &count) != 0
-        || ::host_page_size(host, &page) != 0 || page == 0)
-        return memory();
-    return (static_cast<std::uint64_t>(vm.free_count) + static_cast<std::uint64_t>(vm.inactive_count)) * page;
+    const auto total = memory();
+    const auto level = sysctl_value<int>("kern.memorystatus_level");
+    if (!total || !level || *level < 0 || *level > 100) return total;
+    return *total / 100 * static_cast<std::uint64_t>(*level);
 }
 
 processor_count processors() {

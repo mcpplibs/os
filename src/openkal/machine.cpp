@@ -1,8 +1,17 @@
 // mcpplibs.os.machine in an ok image: see src/openkal/openkal.cpp.
+//
+// ONE DEFINITION IN BOTH FORMS (0.4.18). On Linux the image makes the
+// accounting a native build makes (`linux::allowed': the control groups'
+// limits over the kernel's estimate, read from the kernel's files, which the
+// image reads as a program on Linux does); elsewhere openkal states the
+// memory (kal_memory_info: on macOS the memory-pressure level, on Windows the
+// system's figures, each what a native build reads). The answer is then this
+// library's, whatever okrun loads the image.
 module mcpplibs.os.machine;
 
 import std;
 import mcpplibs.os.platform;
+import mcpplibs.os.linux;
 import openkal.types;
 import openkal.task;
 import openkal.memory;
@@ -11,27 +20,29 @@ namespace mcpplibs::os::machine {
 
 std::string arch() { return std::string(name(ARCH)); }
 
-// The memory as the environment states it (kal_memory_info, openkal 0.23): the most this program
-// may use, the machine's or a smaller limit set on it, and what can be given to it now. Every
-// system okrun runs on states both (0.4.18); before, an image answered neither, and a program
-// that sized its work by the memory available took that for none (mcpp ran one compiler at once).
 std::optional<std::uint64_t> memory() {
+    if (host() == platform::linux) return linux::allowed().memory;
     const auto s = kal::memory_status();
     if (!(s.present & kal::mstatus::total) || s.total_bytes == 0) return std::nullopt;
     return s.total_bytes;
 }
 
 std::optional<std::uint64_t> memory_available() {
+    if (host() == platform::linux) return linux::allowed().memory_available;
     const auto s = kal::memory_status();
     if (!(s.present & kal::mstatus::available)) return std::nullopt;
     return s.available_bytes;
 }
 
-// The parallelism the environment offers, which is all an image is told of the processors.
+// The parallelism the environment offers (the processors this program may run
+// on), which is all an image is told of the processors; on Linux bounded by
+// the CPU quota, as natively.
 processor_count processors() {
     processor_count c;
     const auto n = kal_task_parallelism();
     c.logical = c.physical = n > 0 ? static_cast<std::uint32_t>(n) : 1u;
+    if (host() == platform::linux)
+        if (const auto quota = linux::allowed().processor_quota) c.logical = c.physical = std::min(c.logical, *quota);
     return c;
 }
 
