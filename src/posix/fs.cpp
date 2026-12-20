@@ -37,4 +37,19 @@ owner owner_of(const std::filesystem::path& node) {
 
 bool writable(const std::filesystem::path& node) { return ::access(node.c_str(), W_OK) == 0; }
 
+// Through the standard library, which sets the owner's write bit on POSIX and
+// clears the read-only attribute on Windows.
+result<void> make_writable(const std::filesystem::path& tree) {
+    std::error_code ec;
+    std::filesystem::permissions(tree, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+    for (std::filesystem::recursive_directory_iterator it(tree, std::filesystem::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end; it.increment(ec)) {
+        if (it->is_symlink(ec)) continue;   // a link's target is not this tree's
+        std::filesystem::permissions(it->path(), std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+        if (ec) break;
+    }
+    if (ec) return std::unexpected(error{ errc::io, std::format("making {} writable: {}", generic_utf8(tree), ec.message()), ec.value() });
+    return {};
+}
+
 }  // namespace mcpplibs::os::fs::sys

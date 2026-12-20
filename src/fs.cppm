@@ -245,36 +245,53 @@ result<void> rename(const std::filesystem::path& from, const std::filesystem::pa
 
 // --- copies (0.4.18) -----------------------------------------------------------
 
-// A COPY THAT KEEPS WHETHER THE FILE MAY BE STARTED. The bytes are written beside
-// `to', made durable and renamed onto it: a reader meets the old file or the whole
-// new one, and a file already there is replaced rather than changed in place.
-// Where `from' may be started and `to''s volume records it
-// (`capabilities::executable'), `to' may be started; where the volume does not,
-// nothing is marked and the copy succeeds. A link is followed: the node it
-// reaches is copied. `to' is writable whatever `from' is.
+// A COPY THAT KEEPS WHETHER THE FILE MAY BE STARTED, in the shape of `rename'.
+// The bytes are written beside `to', under `<name>.tmp-<16 hex digits>' taken
+// exclusively, and that name is renamed onto `to': a reader meets the old file
+// or the whole new one, and an entry already there is replaced as a name ---
+// the other names of a file linked there keep their content, and a link there
+// is replaced, not the node it reaches. `replace' false fails with
+// errc::exists when `to' is there (by `place'). Where `from' may be started
+// and `to''s volume records it (`capabilities::executable'), `to' may be
+// started; where the volume does not, nothing is marked and the copy succeeds.
+// A link at `from' is followed. `to' is writable whatever `from' is, and its
+// modification time is the copy's, as the standard library's.
+//
+// Nothing is made durable: a caller that needs the copy on the disk calls
+// `sync' after it, as `write_atomic' and `publish' do themselves. A scratch name
+// left by a program ended mid-copy is matched by no source pattern and taken
+// by no later copy. Blocks are not shared with the source on a volume that
+// could (a reflink); the standard library's copy may share them.
 //
 // The standard library's copy carries a POSIX mode, which an ok image does not
 // keep: there its copy is not executable, and it fails over an existing file,
 // since it changes the mode of the file it opened (`fchmod', which an image's C
 // library refuses).
-struct copy_options {
-    bool replace   = true;   // false: errc::exists when `to' is there
-    bool keep_time = false;  // `to' takes `from''s modification time, where the volume sets times
-};
 result<void> copy_file(const std::filesystem::path& from, const std::filesystem::path& to,
-                       copy_options options = {});
+                       bool replace = true);
 
-// A directory's entries copied beneath `to', which is made when absent; a file or
-// link already there is replaced, or with `files.replace' false the copy stops
-// with errc::exists. Directories are made (one already there is kept), files
-// copied by `copy_file', links made again with the same content (`follow_links'
-// false) or the nodes they reach copied (true).
+// A directory's entries copied beneath `to', which is made when absent:
+// directories made (one already there is kept), files copied by `copy_file',
+// links made again with the same content (`follow_links' false) or the nodes
+// they reach copied (true). A file or link already there is replaced, or with
+// `replace' false the copy stops with errc::exists.
 struct tree_options {
-    copy_options files;
+    bool replace = true;
     bool follow_links = false;
 };
 result<void> copy_tree(const std::filesystem::path& from, const std::filesystem::path& to,
                        tree_options options = {});
+
+// A TREE REMOVED WHATEVER ITS NODES' WRITABILITY (0.4.18). The standard
+// library's removal stops at a node the system will not remove: on POSIX an
+// entry of a directory without its owner's write (a payload unpacked with
+// its modes), on Windows a read-only file under a library that does not clear
+// the attribute (a git pack file). Then every node beneath `tree' is made
+// writable by its owner and the removal made again: natively through the
+// standard library, in an image through the system's own program (`chmod',
+// `attrib'), since openkal has no setter for writability. A tree that is not
+// there is removed.
+result<void> remove_tree(const std::filesystem::path& tree);
 
 // --- changes -------------------------------------------------------------------
 
@@ -339,6 +356,8 @@ bool exchange_unsupported(int condition);
 std::string volume_type(const std::filesystem::path& directory);
 owner owner_of(const std::filesystem::path& node);
 bool writable(const std::filesystem::path& node);
+// Every node beneath `tree', and `tree', made writable by its owner.
+result<void> make_writable(const std::filesystem::path& tree);
 
 // THE SYSTEM'S NOTICE OF CHANGE, for `watcher' (src/<os>/watch.cpp; none in an
 // ok image and on Emscripten, src/watch/none.cpp): when to look, not what
