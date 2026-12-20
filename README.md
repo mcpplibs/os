@@ -41,7 +41,7 @@ int main() {
 | `ipc` | a listener and a connection at a name; `single_instance`; a connection carrying handles |
 | `event` | one thread waiting for many sources: reads, writes, receives, accepts and a program's end, each with its function (`run_for`, `post`, `cancel`) |
 | `channel` | messages of bytes and handles, whole and in order |
-| `net`, `machine`, `locale`, `random` | loopback TCP; the machine; region and time zone; unpredictable bytes |
+| `net`, `machine`, `locale`, `random` | TCP at an IPv4 or IPv6 address, and the loopback's short forms; the machine; region and time zone; unpredictable bytes |
 | `keyring` | a secret the system keeps for the user (Keychain, Credential Manager, the Secret Service) |
 | `library` | shared libraries at run time |
 | `linux`, `macos`, `windows`, `posix` | platform modules: what has no portable meaning, `windows::com`, `macos::objc` |

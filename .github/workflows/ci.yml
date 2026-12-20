@@ -142,11 +142,15 @@ jobs:
       - name: The host's own answers
         run: bash .github/tools/host-expectations.sh | tee -a "$GITHUB_ENV"
 
+      # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
+      - name: An address of this machine off the loopback
+        run: bash .github/net-address.sh
+
       - name: Tests
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test net_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -269,12 +273,16 @@ jobs:
       - name: The host's own answers
         run: bash .github/tools/host-expectations.sh | tee -a "$GITHUB_ENV"
 
+      # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
+      - name: An address of this machine off the loopback
+        run: bash .github/net-address.sh
+
       - name: Tests
         working-directory: checks/hosted
         run: |
           profile='${{ matrix.profile }}'
           mcpp test --profile "$profile" ${{ matrix.target }} 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test script_test channel_test net_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
 
@@ -322,6 +330,10 @@ jobs:
             [ -n "$built" ] || { echo "::error::mcpp did not build"; exit 1; }
             echo "$(cd "$(dirname "$built")" && pwd)" >> "$GITHUB_PATH"
           fi
+      # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
+      - name: An address of this machine off the loopback
+        run: bash .github/net-address.sh
+
       # The platform's runner binds openkal.secret: the images reach the system's store of secrets,
       # a store of the run's own (a private session bus with a scratch gnome-keyring), and keep, read
       # and remove a secret in it.
@@ -337,7 +349,7 @@ jobs:
           eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
           set -a; eval "$(bash .github/tools/host-expectations.sh | tee /dev/stderr)"; set +a
           mcpp test --target x86_64-openkal 2>&1 | tee tests.log
-          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test; do
+          for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test net_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not pass as an image"; exit 1; }
           done
           mcpp test --target aarch64-openkal --no-run
@@ -372,7 +384,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: "mcpp.toml\n.github/tools/host-expectations.sh", sparse-checkout-cone-mode: false }
+        with: { sparse-checkout: "mcpp.toml\n.github/tools/host-expectations.sh\n.github/net-address.sh", sparse-checkout-cone-mode: false }
       - uses: actions/download-artifact@v4
         with: { name: os-test-images, path: out }
       - name: Install xlings (Unix)
@@ -414,6 +426,10 @@ jobs:
           okrun=$(mcpp self env --target "$t" --format json | $py -c 'import json,sys; print(json.load(sys.stdin)["data"]["runner"]["program"] or "")')
           [ -n "$okrun" ] || { echo "::error::the platform's runner was not located"; exit 1; }
           echo "OKRUN=$okrun" >> "$GITHUB_ENV"
+      # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
+      - name: An address of this machine off the loopback
+        run: bash .github/net-address.sh
+
       - name: The same bytes, every suite
         run: |
           set -euo pipefail
@@ -492,7 +508,7 @@ jobs:
         run: |
           for t in tests/*_test.cpp; do
             n=$(basename "$t")
-            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp|script_test.cpp|channel_test.cpp|event_test.cpp) continue ;; esac
+            case "$n" in process_test.cpp|ipc_test.cpp|unit_test.cpp|script_test.cpp|channel_test.cpp|event_test.cpp|net_test.cpp) continue ;; esac
             [ -f "checks/emscripten/tests/$n" ] || { echo "::error::checks/emscripten/tests has no $n"; exit 1; }
           done
       - name: Tests, under node
