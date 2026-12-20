@@ -4,9 +4,9 @@
 // not repeat it (R0). What is here is what it cannot express: a write that is
 // all or nothing, a publication that does not replace, an exclusion that ends
 // with its holder, what a volume can do, links on every system, whether a node
-// may be started, and the identity of a node. Every operation reaches the
-// kernel through openkal, upon the supplied directory an absolute name lies
-// beneath (`locate').
+// may be started, a copy that keeps it, and the identity of a node. Every
+// operation reaches the kernel through openkal, upon the supplied directory an
+// absolute name lies beneath (`locate').
 export module mcpplibs.os.fs;
 
 import std;
@@ -242,6 +242,39 @@ result<identity> identity_of(const std::filesystem::path& node);
 // A rename; `replace' false fails with errc::exists when `to' is there.
 result<void> rename(const std::filesystem::path& from, const std::filesystem::path& to,
                     bool replace = true);
+
+// --- copies (0.4.18) -----------------------------------------------------------
+
+// A COPY THAT KEEPS WHETHER THE FILE MAY BE STARTED. The bytes are written beside
+// `to', made durable and renamed onto it: a reader meets the old file or the whole
+// new one, and a file already there is replaced rather than changed in place.
+// Where `from' may be started and `to''s volume records it
+// (`capabilities::executable'), `to' may be started; where the volume does not,
+// nothing is marked and the copy succeeds. A link is followed: the node it
+// reaches is copied. `to' is writable whatever `from' is.
+//
+// The standard library's copy carries a POSIX mode, which an ok image does not
+// keep: there its copy is not executable, and it fails over an existing file,
+// since it changes the mode of the file it opened (`fchmod', which an image's C
+// library refuses).
+struct copy_options {
+    bool replace   = true;   // false: errc::exists when `to' is there
+    bool keep_time = false;  // `to' takes `from''s modification time, where the volume sets times
+};
+result<void> copy_file(const std::filesystem::path& from, const std::filesystem::path& to,
+                       copy_options options = {});
+
+// A directory's entries copied beneath `to', which is made when absent; a file or
+// link already there is replaced, or with `files.replace' false the copy stops
+// with errc::exists. Directories are made (one already there is kept), files
+// copied by `copy_file', links made again with the same content (`follow_links'
+// false) or the nodes they reach copied (true).
+struct tree_options {
+    copy_options files;
+    bool follow_links = false;
+};
+result<void> copy_tree(const std::filesystem::path& from, const std::filesystem::path& to,
+                       tree_options options = {});
 
 // --- changes -------------------------------------------------------------------
 

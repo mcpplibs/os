@@ -10,6 +10,15 @@
   the memory available took "not known" for none: mcpp's image ran one compiler at a
   time, a build of 33 translation units took 48 s where the native mcpp took 6.7 s on
   the same 16 processors.
+- **A copy that keeps whether the file may be started.** `fs::copy_file(from, to,
+  options)` writes the bytes beside `to`, marks the copy executable where the
+  source is and the volume records it, and renames it onto `to`; `fs::copy_tree`
+  copies a directory so, making its links again or following them. The standard
+  library's copy carries a POSIX mode, which an ok image does not keep: there the
+  copy of a program could not be started, and a copy over an existing file failed,
+  since it changes the mode of the file it opened (`fchmod`, which the image's C
+  library refuses). mcpp's packages lost the loader's execute bit so, and failed on
+  Windows over a previous package (mcpp#1113). `to` is writable whatever `from` is.
 
 ## 0.4.17
 

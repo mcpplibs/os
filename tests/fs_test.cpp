@@ -216,3 +216,66 @@ UTest fs_tests{"fs", [] {
         stdfs::remove_all(base, ec);
     }
 }};
+
+// A COPY KEEPS WHETHER THE FILE MAY BE STARTED (0.4.18). The standard library's
+// copy carries a POSIX mode, which an ok image does not keep: its copy was not
+// executable there, and it failed over an existing file (mcpp#1113).
+UTest fs_copy_tests{"fs copies", [] {
+    const auto dir = stdfs::temp_directory_path() / std::format("mcpplibs-os-copy-{}", run_tag());
+    std::error_code ec;
+    stdfs::remove_all(dir, ec);
+    stdfs::create_directories(dir / "src" / "sub", ec);
+    const auto caps = os::fs::caps(dir);
+    const bool records = caps && caps->executable;
+    // Linux's and macOS's volumes record it, natively and in an image; so the
+    // assertions below are reached there.
+    if (!os::is_emscripten && os::host() != os::platform::windows)
+        expect(records) << "a POSIX volume records whether a node may be started";
+    auto starts = [](const stdfs::path& p) {
+        std::error_code e;
+        return (stdfs::status(p, e).permissions() & stdfs::perms::owner_exec) != stdfs::perms::none;
+    };
+
+    const auto program = dir / "src" / "program";
+    expect(os::fs::write(program, "#!/bin/sh\nexit 0\n").has_value()) << "a program is written";
+    if (records) expect(os::fs::set_executable(program, true).has_value() && starts(program)) << "and may be started";
+    const auto copy = dir / "copy";
+    expect(os::fs::copy_file(program, copy).has_value()) << "a file is copied";
+    expect(os::fs::read(copy).value_or("") == "#!/bin/sh\nexit 0\n") << "with its bytes";
+    if (records) expect(starts(copy)) << "and the copy of a program may be started";
+
+    expect(os::fs::write(dir / "src" / "other", "other").has_value()) << "another file is written";
+    expect(os::fs::copy_file(dir / "src" / "other", copy).has_value()) << "a copy over an existing file succeeds";
+    expect(os::fs::read(copy).value_or("") == "other") << "and replaces it";
+    if (records) expect(!starts(copy)) << "and the copy of a file that may not be started may not be";
+    {
+        const auto kept = os::fs::copy_file(program, copy, { .replace = false });
+        expect(!kept && kept.error().code == os::errc::exists) << "without replacing, an existing file is refused";
+        expect(os::fs::read(copy).value_or("") == "other") << "and left as it was";
+    }
+    {
+        const auto stamped = os::fs::stamp_of(program);
+        expect(os::fs::copy_file(program, dir / "timed", { .keep_time = true }).has_value()) << "a copy keeps the time when asked";
+        const auto copied = os::fs::stamp_of(dir / "timed");
+        // MEMFS (Emscripten) sets no time; every system's volume does.
+        if (!os::is_emscripten && stamped && copied)
+            expect(copied->modified_ns == stamped->modified_ns) << "the source's modification time";
+    }
+    {
+        const auto missing = os::fs::copy_file(dir / "absent", dir / "x");
+        expect(!missing && missing.error().code == os::errc::not_found) << "a missing source is reported";
+        const auto folder = os::fs::copy_file(dir / "src", dir / "y");
+        expect(!folder && folder.error().code == os::errc::is_directory) << "and a directory is not a file to copy";
+    }
+
+    expect(os::fs::write(dir / "src" / "sub" / "deep", "deep").has_value()) << "a nested file is written";
+    if (caps && caps->make_links) (void)os::fs::create_link("program", dir / "src" / "alias", false);
+    expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied";
+    expect(os::fs::read(dir / "tree" / "sub" / "deep").value_or("") == "deep") << "with its nested files";
+    if (records) expect(starts(dir / "tree" / "program")) << "and its programs may be started";
+    if (stdfs::is_symlink(dir / "src" / "alias", ec))
+        expect(stdfs::is_symlink(dir / "tree" / "alias", ec) && os::fs::read_link(dir / "tree" / "alias").value_or("") == "program")
+            << "and its links are made again";
+    expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied again over its copy";
+    stdfs::remove_all(dir, ec);
+}};
