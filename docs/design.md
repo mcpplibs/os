@@ -128,8 +128,8 @@ status, a directory's entries) is not repeated (R0). The rows written so far:
 | `machine::processors()` | the processors this program may run on | the affinity mask, bounded by the control groups' `cpu.max` (v1: CFS) quota, rounded up | `hw.activecpu` | the active processors |
 | `machine::memory()` | the most the environment lets this program use | `MemTotal`, or the least limit of its groups: `memory.max` and `memory.high` of the group and each ancestor (v1: the hierarchical limit) | `hw.memsize` | the physical memory |
 | `machine::memory_available()` | what it can be given now without displacing another program or its own working set | `MemAvailable`, or a limited group's room where smaller: its limit less the memory it holds (`memory.current`) less its inactive file cache (`memory.stat`) | the memory-pressure level (`kern.memorystatus_level`) of the memory | the available physical memory |
-| `fs::copy_file`, `fs::copy_tree` | the bytes, whether the file may be started, a rename onto the name | one implementation, over openkal | the same | the same |
-| `fs::remove_tree` | the tree removed whatever its nodes' writability | the standard library, then each node made writable (an image: `chmod -R u+w`) | the same | the same (an image: `attrib -R /S /D`) |
+| `fs::copy_file`, `fs::copy_tree` | the bytes, whether the file may be started, a rename onto the name; a node of any kind (`copy_tree`) | one implementation, over openkal | the same | the same |
+| `fs::remove_tree` | the tree removed whatever its nodes' writability | the standard library, then each directory made writable by the kernel's `chmod` (an image: `chmod -R u+w`) | the same | read-only attributes cleared by kernel32 (an image: `attrib -R /S /D`) |
 | `fs::set_executable` | whether a node may be started | openkal's property | the same | the same |
 
 On Linux the accounting is one pure function of the kernel's files

@@ -26,8 +26,9 @@
   whole new one, and an entry there is replaced as a name (a hard link's other
   names keep their content; a link is replaced, not the node it reaches). Without
   replacing it publishes by `place`. Nothing is made durable: a copy synchronised
-  file by file took 22 times as long. `fs::copy_tree` copies a directory so,
-  making its links again or following them. The standard library's copy carries a
+  file by file took 22 times as long. `fs::copy_tree` copies a node of any kind
+  so, as the standard library's `copy` does: a directory's entries, a file, and
+  a link made again or followed. The standard library's copy carries a
   POSIX mode, which an ok image does not keep: there the copy of a program could
   not be started, and a copy over an existing file failed, since it changes the
   mode of the file it opened (`fchmod`, which the image's C library refuses).
@@ -37,8 +38,9 @@
   the tree, and where the standard library's removal stops at a node the system
   will not remove (an entry of a directory without its owner's write; a read-only
   file on Windows) makes every node writable and removes it again: natively
-  through the standard library, in an image through the system's own `chmod` or
-  `attrib`, since openkal has no setter for writability. Measured on Linux, the
+  through the system's own calls (the kernel's `chmod`, kernel32's attributes),
+  which a C library on openkal does not make, in an image through the system's
+  own `chmod` or `attrib`, since openkal has no setter for writability. Measured on Linux, the
   standard library's removal of a tree with a read-only directory fails natively
   and in an image.
 

@@ -307,6 +307,22 @@ UTest fs_copy_tests{"fs copies", [] {
         const auto kept = os::fs::copy_tree(dir / "src", dir / "tree", { .replace = false });
         expect(!kept && kept.error().code == os::errc::exists) << "and, without replacing, refused over it";
     }
+    // A NODE OF ANY KIND: an entry a caller walks to is copied without asking
+    // its kind first, as the standard library's `copy' copies it.
+    expect(os::fs::copy_tree(dir / "src" / "sub" / "deep", dir / "single").has_value()) << "a file is copied as a node";
+    expect(os::fs::read(dir / "single").value_or("") == "deep") << "with its bytes";
+    if (stdfs::is_symlink(dir / "src" / "alias", ec)) {
+        expect(os::fs::copy_tree(dir / "src" / "alias", dir / "alias-copy").has_value()) << "a link is copied as a node";
+        expect(stdfs::is_symlink(dir / "alias-copy", ec)) << "and made again as a link";
+        expect(os::fs::copy_tree(dir / "src" / "alias", dir / "alias-followed", { .follow_links = true }).has_value())
+            << "or followed";
+        expect(!stdfs::is_symlink(dir / "alias-followed", ec) && starts(dir / "src" / "program") == starts(dir / "alias-followed"))
+            << "to a copy of the file it reaches";
+    }
+    {
+        const auto missing = os::fs::copy_tree(dir / "absent", dir / "z");
+        expect(!missing && missing.error().code == os::errc::not_found) << "and a missing node is reported";
+    }
 
     // A BOUNDED COST OVER THE STANDARD LIBRARY'S: a scratch name and a rename for
     // each file, two operations on the directory where the standard library

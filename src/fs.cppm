@@ -270,11 +270,13 @@ result<void> rename(const std::filesystem::path& from, const std::filesystem::pa
 result<void> copy_file(const std::filesystem::path& from, const std::filesystem::path& to,
                        bool replace = true);
 
-// A directory's entries copied beneath `to', which is made when absent:
-// directories made (one already there is kept), files copied by `copy_file',
+// A node copied to `to', whatever its kind, as the standard library's `copy'
+// does: a directory's entries beneath `to', which is made when absent
+// (directories made, one already there kept), files copied by `copy_file',
 // links made again with the same content (`follow_links' false) or the nodes
-// they reach copied (true). A file or link already there is replaced, or with
-// `replace' false the copy stops with errc::exists.
+// they reach copied (true); a file is copied by `copy_file', and a link at
+// `from' is made again or followed by the same rule. A file or link already
+// there is replaced, or with `replace' false the copy stops with errc::exists.
 struct tree_options {
     bool replace = true;
     bool follow_links = false;

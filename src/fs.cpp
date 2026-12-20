@@ -650,7 +650,18 @@ result<void> copy_tree(const std::filesystem::path& from, const std::filesystem:
     namespace sfs = std::filesystem;
     const std::string doing = std::format("copying {} to {}", generic_utf8(from), generic_utf8(to));
     std::error_code ec;
-    if (!sfs::is_directory(from, ec)) return std::unexpected(error{ errc::not_directory, doing });
+    const auto top = sfs::symlink_status(from, ec);
+    if (!sfs::exists(top)) return std::unexpected(error{ errc::not_found, doing });
+    if (sfs::is_symlink(top) && !options.follow_links) {
+        auto target = read_link(from);
+        if (!target) return std::unexpected(target.error());
+        if (sfs::exists(sfs::symlink_status(to, ec))) {
+            if (!options.replace) return std::unexpected(error{ errc::exists, doing });
+            sfs::remove(to, ec);
+        }
+        return create_link(from_utf8(*target), to, sfs::is_directory(from, ec));
+    }
+    if (!sfs::is_directory(from, ec)) return copy_file(from, to, options.replace);
     sfs::create_directories(to, ec);
     if (ec) return std::unexpected(error{ errc::io, std::format("{}: {}", doing, ec.message()) });
     const auto walk = options.follow_links ? sfs::directory_options::follow_directory_symlink

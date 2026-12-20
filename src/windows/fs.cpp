@@ -100,9 +100,9 @@ result<void> make_removable(const std::filesystem::path& tree) {
     std::string failed;
     auto clear = [&](const std::filesystem::path& node) {
         const auto name = utf16_from_path(node);
-        const okos_dword a = GetFileAttributesW(name.c_str());
+        const okos_dword a = late::GetFileAttributesW(name.c_str());
         if (a == invalidAttributes || !(a & readOnly)) return;
-        if (!SetFileAttributesW(name.c_str(), a & ~readOnly) && failed.empty()) failed = generic_utf8(node);
+        if (!late::SetFileAttributesW(name.c_str(), a & ~readOnly) && failed.empty()) failed = generic_utf8(node);
     };
     clear(tree);
     for (std::filesystem::recursive_directory_iterator it(tree, std::filesystem::directory_options::skip_permission_denied, ec), end;
