@@ -24,7 +24,7 @@ long call(long n, long a = 0, long b = 0, long c = 0, long d = 0, long e = 0, lo
 
 constexpr long nr_getrusage = 117, nr_open = 5, nr_write = 4, nr_close = 6, nr_getpid = 20, nr_kill = 37, nr_sigaction = 46,
                nr_sigprocmask = 48, nr_dup2 = 90, nr_fcntl = 92, nr_statfs64 = 345, nr_renameatx_np = 488,
-               nr_geteuid = 25, nr_umask = 60, nr_kqueue = 362, nr_kevent = 363;
+               nr_geteuid = 25, nr_umask = 60, nr_chmod = 15, nr_kqueue = 362, nr_kevent = 363;
 
 constexpr long f_dupfd_cloexec = 67, sig_unblock = 2;
 
@@ -69,6 +69,10 @@ void raise_signal(int signal) {
 unsigned effective_user() { return static_cast<unsigned>(call(nr_geteuid)); }
 
 unsigned creation_mask(unsigned mask) { return static_cast<unsigned>(call(nr_umask, static_cast<long>(mask))); }
+
+long change_mode(const char* path, unsigned mode) {
+    return call(nr_chmod, reinterpret_cast<long>(path), static_cast<long>(mode));
+}
 
 }  // namespace mcpplibs::os::kernel
 

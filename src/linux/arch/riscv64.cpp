@@ -29,6 +29,8 @@ constexpr long nr_getrusage = 165,
                nr_kill = 129,
                nr_uname = 160,
                nr_sysinfo = 179,
+               nr_sched_getaffinity = 123,
+               nr_fchmodat = 53,
                nr_statfs = 43,
                nr_renameat2 = 276,
                nr_geteuid = 175, nr_umask = 166,
@@ -81,6 +83,10 @@ unsigned effective_user() { return static_cast<unsigned>(call(nr_geteuid)); }
 
 unsigned creation_mask(unsigned mask) { return static_cast<unsigned>(call(nr_umask, static_cast<long>(mask))); }
 
+long change_mode(const char* path, unsigned mode) {
+    return call(nr_fchmodat, -100 /* AT_FDCWD */, reinterpret_cast<long>(path), static_cast<long>(mode));
+}
+
 }  // namespace mcpplibs::os::kernel
 
 namespace mcpplibs::os::linux_kernel {
@@ -88,6 +94,10 @@ namespace mcpplibs::os::linux_kernel {
 long uname(utsname_t* out) { return call(nr_uname, reinterpret_cast<long>(out)); }
 
 long sysinfo(sysinfo_t* out) { return call(nr_sysinfo, reinterpret_cast<long>(out)); }
+
+long sched_getaffinity(unsigned long size, unsigned long* mask) {
+    return call(nr_sched_getaffinity, 0, static_cast<long>(size), reinterpret_cast<long>(mask));
+}
 
 long statfs_type(const char* path, unsigned long long* type) {
     // `struct statfs' of a 64-bit kernel begins with `f_type'; 120 bytes, here 256.

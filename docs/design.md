@@ -96,7 +96,7 @@ dropped (0.2.8).
 | `mcpplibs.os.platform` | `PLATFORM`, `ARCH`, `is_linux` / `is_macos` / `is_windows` / `is_posix` / `is_openkal` / `is_emscripten`, `exe_suffix`, `path_list_separator`; `host()`, a constant expression on a native target; `can_run_on(p)` and `on<P>(f)`, a platform question that holds in a native build and an image alike |
 | `mcpplibs.os.error` | `errc` (openkal's closed set of conditions), `error`, `result<T>` |
 | `mcpplibs.os.env` | variables (names without case on Windows), `NAME=value` entries as overrides (`assignments`), arguments, the program's own image, lists of directories in the host's separator (`split_list`, `join_list`), PATH search with PATHEXT, the kernel layer's version (`kernel_layer`) |
-| `mcpplibs.os.fs` | `write_atomic`, `publish` (no replace), `append`, `sync`, `caps`, `lock`, links, `set_executable`, `stamp_of` (of a node, or of a link itself), `identity_of`, `owner_of`, `writable`, `locate`, `absolute`, `names_a_place`, `canonical`, a bounded `read`; what a volume does, measured (`measure`, `volume_type`), and the operations that follow it (`place`, `exchange`); names in the host's rules without the file system: `generic`, `native`, `extended`, `is_absolute`, `same`, `within`; which names changed (`watcher`: inotify, kqueue, `ReadDirectoryChangesW`; a look when asked in an image and on Emscripten) |
+| `mcpplibs.os.fs` | `write_atomic`, `publish` (no replace), `append`, `sync`, `caps`, `lock`, links, `set_executable`, `copy_file` and `copy_tree`, which keep whether a file may be started and replace by a rename, `remove_tree`, whatever the nodes' writability (0.4.19), `stamp_of` (of a node, or of a link itself), `identity_of`, `owner_of`, `writable`, `locate`, `absolute`, `names_a_place`, `canonical`, a bounded `read`; what a volume does, measured (`measure`, `volume_type`), and the operations that follow it (`place`, `exchange`); names in the host's rules without the file system: `generic`, `native`, `extended`, `is_absolute`, `same`, `within`, `root` and `parent` (0.4.19); which names changed (`watcher`: inotify, kqueue, `ReadDirectoryChangesW`; a look when asked in an image and on Emscripten) |
 | `mcpplibs.os.process` | `spawn`, `run` (and with bounds: a hard bound, a grace, a drain, output limits), `exec` (where no image is replaced, its unit holds the terminal's foreground and is passed a request to end, 0.4.15, and this program ends as it ended, 0.4.17), a command line joined as it is for the command interpreter (`one_string`), pipes, both outputs on one pipe, output onto this program's error output, units and `end_unit`, declared units, observation and retirement, bound lifetime, bounded waits and reads, streams handed over at a program's positions (0.4.13); `self`, `describe`, `alive`, `threads` |
 | `mcpplibs.os.interrupt` | `requested`, `wait`, `token` (a `std::stop_token`), `end_as_requested`, `end_as_output_closed` |
 | `mcpplibs.os.stdio` | the three streams as bytes; a bounded read of input; the output sent to the error stream for a while (`output_to_error`); what a stream is written, kept and taken in parts (`capture`) |
@@ -108,12 +108,41 @@ dropped (0.2.8).
 | `mcpplibs.os.event` | one thread waits for many sources: a `queue` of reads, writes, receives (with the files beside the bytes), accepts and a started program's end, each with the function run on the queue's thread when it completes (`run_for`), `post` from any thread, `cancel`; the environment completes what it can (openkal.event), and a source it does not is read by a thread of its own (`threads()` says how many) (0.4.14) |
 | `mcpplibs.os.channel` | a pair of endpoints that carries messages of bytes and handles (channels, streams), whole and in order; an end placed at a started program's input (`spawn_options::input_channel`, `endpoint::from_input`); a channel reached by a name in a directory (`listener::listen` / `accept`, `endpoint::connect`); `available` says why there is none (openkal.conn's message shape with handles; openkal.channel before 0.4.14); this program's standard streams as views to send (`stream::standard`, 0.4.12), and a view of a stream another object holds (`stream::view`, 0.4.14) |
 | `mcpplibs.os.net` | TCP at any address: `address` (IPv4, IPv6 with its scope; `parse` and RFC 5952's `to_string`), `endpoint`, `listen` and `connect` giving `ipc`'s listener and connection, `local` and `peer`, `ipv6`; no name resolution, as openkal has no resolver; `loopback_listener` and `connect_loopback` (0.4.19, [design](../.agents/docs/2026-12-21-net-addresses-design.md)) |
-| `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), memory and the memory available now, processors (logical, physical, of differing speed), the processor's model |
+| `mcpplibs.os.machine` | the machine's architecture (through Rosetta and WoW64), the memory and processors this program is allowed and the memory available now, one definition natively and in an image (0.4.19, the host contract below), processors (logical, physical, of differing speed), the processor's model |
 | `mcpplibs.os.locale` | where the user is, as the system states it: the region of the user's locale (`region`, `region_of`) and the system's time zone (`time_zone`, `zone_of`), read without the network or a started program |
 | `mcpplibs.os.random` | bytes from the system's source of unpredictable bytes; `hex` |
 | `mcpplibs.os.keyring` | a secret the system keeps for the user (Keychain, Credential Manager, the Secret Service): `available` (the store, or why there is none: no store this session, locked, refused, or none this program can reach), `put`, `get` (a `secret` that is moved, never copied, and overwritten when destroyed), `length` (without the secret), `remove`; nobody is waited for (openkal.secret, 0.4.10) |
 | `mcpplibs.os.library` | shared libraries at run time: `open` (a path or a name the system searches for), `loaded` (one the process has, without loading it), a handle's `symbol` / `function<F>`, `process_symbol` (as the loader resolves one), `suffix` |
 | `mcpplibs.os.linux` / `.macos` / `.windows` / `.posix` | platform modules: declared on every target, defined on their own and, where an image can answer, in an image; the system's object models, through which its services that are not functions are reached: `windows::com` (COM and the Windows Runtime) and `macos::objc` (the Objective-C runtime) |
+
+## The host contract (0.4.19)
+
+A program asks the host a closed set of questions, and each has one definition and
+one answerer, this package, with the same answer natively and in an image. A
+question whose answer the standard library gives differently in an image (a copy's
+mode, a node's writability) is answered here; one it answers the same (a name's
+status, a directory's entries) is not repeated (R0). The rows written so far:
+
+| Question | Definition | Linux | macOS | Windows |
+|---|---|---|---|---|
+| `machine::processors()` | the processors this program may run on | the affinity mask, bounded by the control groups' `cpu.max` (v1: CFS) quota, rounded up | `hw.activecpu` | the active processors |
+| `machine::memory()` | the most the environment lets this program use | `MemTotal`, or the least limit of its groups: `memory.max` and `memory.high` of the group and each ancestor (v1: the hierarchical limit) | `hw.memsize` | the physical memory |
+| `machine::memory_available()` | what it can be given now without displacing another program or its own working set | `MemAvailable`, or a limited group's room where smaller: its limit less the memory it holds (`memory.current`) less its inactive file cache (`memory.stat`) | the memory-pressure level (`kern.memorystatus_level`) of the memory | the available physical memory |
+| `fs::copy_file`, `fs::copy_tree` | the bytes, whether the file may be started, a rename onto the name; a node of any kind (`copy_tree`) | one implementation, over openkal | the same | the same |
+| `fs::remove_tree` | the tree removed whatever its nodes' writability | the standard library, then each directory made writable by the kernel's `chmod` (an image: `chmod -R u+w`) | the same | read-only attributes cleared by kernel32 (an image: `attrib -R /S /D`) |
+| `fs::set_executable` | whether a node may be started | openkal's property | the same | the same |
+| `fs::root`, `fs::parent` | the root a name begins with; the name without its last component, a root its own parent | `/` | `/` | a drive with or without its separator, or `//server/share/` |
+
+On Linux the accounting is one pure function of the kernel's files
+(`linux::account`), which a native build and an image both call: an image reads the
+files as a program on Linux does, so its answer does not depend on the okrun that
+loads it. A group's limits are read once per program and its use at each call, and
+only where a limit is set. The working set excludes the inactive file cache because
+a group's cache is reclaimed only when the group reaches its limit: `memory.max −
+memory.current` falls towards nothing as files are read, and a program that sized
+its work by it ran one compiler at a time. The CI states each host's own answer
+(`OS_EXPECT_PROCESSORS` from `nproc`, `OS_EXPECT_MEMORY`), and the same tests hold a
+native build and an image to it, again under an affinity mask.
 
 ## Rules
 

@@ -4,9 +4,9 @@
 // not repeat it (R0). What is here is what it cannot express: a write that is
 // all or nothing, a publication that does not replace, an exclusion that ends
 // with its holder, what a volume can do, links on every system, whether a node
-// may be started, and the identity of a node. Every operation reaches the
-// kernel through openkal, upon the supplied directory an absolute name lies
-// beneath (`locate').
+// may be started, a copy that keeps it, and the identity of a node. Every
+// operation reaches the kernel through openkal, upon the supplied directory an
+// absolute name lies beneath (`locate').
 export module mcpplibs.os.fs;
 
 import std;
@@ -61,11 +61,20 @@ std::filesystem::path from_utf8(std::string_view text);
 // `//server/share'; `C:x' is relative to the drive's current directory).
 // `same': one spelling, compared without case where the host's names are.
 // `within': the name is the directory or beneath it, by components.
+// `root' (0.4.19): the root the generic spelling begins with (`/', `C:/', `C:',
+// `//server/share/'), or empty for a relative name. `parent' (0.4.19): the
+// generic spelling without its last component; a root is its own parent and a
+// name of one relative component has the empty one. The standard library's
+// `root_path' and `parent_path' answer by the rules the library was built for,
+// which in an ok image are POSIX's on every system: there `C:/a' has no root
+// and its parents end at `C:'.
 std::string generic(const std::filesystem::path& name);
 std::string native(const std::filesystem::path& name);
 bool is_absolute(const std::filesystem::path& name);
 bool same(const std::filesystem::path& a, const std::filesystem::path& b);
 bool within(const std::filesystem::path& name, const std::filesystem::path& directory);
+std::string root(const std::filesystem::path& name);
+std::string parent(const std::filesystem::path& name);
 
 // THE NAME A NODE IS KNOWN BY, ASKING THE FILE SYSTEM (0.2.1): the absolute
 // name with every link followed and, on Windows, every short (8.3) component
@@ -243,6 +252,60 @@ result<identity> identity_of(const std::filesystem::path& node);
 result<void> rename(const std::filesystem::path& from, const std::filesystem::path& to,
                     bool replace = true);
 
+// --- copies (0.4.19) -----------------------------------------------------------
+
+// A COPY THAT KEEPS WHETHER THE FILE MAY BE STARTED, in the shape of `rename'.
+// The bytes are written beside `to', under `<name>.tmp-<16 hex digits>' taken
+// exclusively, and that name is renamed onto `to': a reader meets the old file
+// or the whole new one, and an entry already there is replaced as a name ---
+// the other names of a file linked there keep their content, and a link there
+// is replaced, not the node it reaches. `replace' false fails with
+// errc::exists when `to' is there (by `place'). Where `from' may be started
+// and `to''s volume records it (`capabilities::executable'), `to' may be
+// started; where the volume does not, nothing is marked and the copy succeeds.
+// A link at `from' is followed. `to' is writable whatever `from' is, and its
+// modification time is the copy's, as the standard library's.
+//
+// Nothing is made durable: a caller that needs the copy on the disk calls
+// `sync' after it, as `write_atomic' and `publish' do themselves. A scratch name
+// left by a program ended mid-copy is matched by no source pattern and taken
+// by no later copy. Blocks are not shared with the source on a volume that
+// could (a reflink); the standard library's copy may share them.
+//
+// The standard library's copy carries a POSIX mode, which an ok image does not
+// keep: there its copy is not executable, and it fails over an existing file,
+// since it changes the mode of the file it opened (`fchmod', which an image's C
+// library refuses).
+result<void> copy_file(const std::filesystem::path& from, const std::filesystem::path& to,
+                       bool replace = true);
+
+// A node copied to `to', whatever its kind, as the standard library's `copy'
+// does: a directory's entries beneath `to', which is made when absent
+// (directories made, one already there kept), files copied by `copy_file',
+// links made again with the same content (`follow_links' false) or the nodes
+// they reach copied (true); a file is copied by `copy_file', and a link at
+// `from' is made again or followed by the same rule. A file or link already
+// there is replaced, or with `replace' false the copy stops with errc::exists.
+struct tree_options {
+    bool replace = true;
+    bool follow_links = false;
+};
+result<void> copy_tree(const std::filesystem::path& from, const std::filesystem::path& to,
+                       tree_options options = {});
+
+// A TREE REMOVED WHATEVER ITS NODES' WRITABILITY (0.4.19). The standard
+// library's removal stops at a node the system will not remove: on POSIX an
+// entry of a directory without its owner's write (a payload unpacked with
+// its modes), on Windows a read-only file under a library that does not clear
+// the attribute (a git pack file). Then every directory beneath `tree' is
+// made its owner's to change and every read-only file's attribute cleared, and
+// the removal made again: natively through the system's own calls (the
+// kernel's `chmod', kernel32's attributes), which a C library on openkal does
+// not make, and in an image through the system's own program (`chmod',
+// `attrib'), since openkal has no setter for writability. A tree that is not
+// there is removed.
+result<void> remove_tree(const std::filesystem::path& tree);
+
 // --- changes -------------------------------------------------------------------
 
 // TOLD WHICH NAMES CHANGED (0.4.2). A watcher holds names --- files and
@@ -306,6 +369,10 @@ bool exchange_unsupported(int condition);
 std::string volume_type(const std::filesystem::path& directory);
 owner owner_of(const std::filesystem::path& node);
 bool writable(const std::filesystem::path& node);
+// Every node beneath `tree', and `tree', made one its owner may remove entries of:
+// each directory the owner's to change (POSIX), each read-only file's attribute
+// cleared (Windows); for `remove_tree'.
+result<void> make_removable(const std::filesystem::path& tree);
 
 // THE SYSTEM'S NOTICE OF CHANGE, for `watcher' (src/<os>/watch.cpp; none in an
 // ok image and on Emscripten, src/watch/none.cpp): when to look, not what

@@ -98,8 +98,7 @@ sources = ["src/targets/macos.cppm", "src/macos/*.cpp", "src/posix/*.cpp"]
 # libSystem's names the macOS units call (src/macos/darwin.h), allowed to be
 # absent from a link whose libSystem is openkal-macos's stub: the loader finds
 # them in libSystem. A link against the SDK binds them as usual.
-ldflags = ["-Wl,-U,_sysctlbyname", "-Wl,-U,_mach_host_self", "-Wl,-U,_host_page_size",
-           "-Wl,-U,_host_statistics64"]
+ldflags = ["-Wl,-U,_sysctlbyname"]
 
 [target.'cfg(all(macos, arch = "x86_64"))'.build]
 sources = ["src/macos/arch/x86_64.cpp"]

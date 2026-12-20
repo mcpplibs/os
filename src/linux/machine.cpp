@@ -1,13 +1,16 @@
 // mcpplibs.os.machine on Linux: the kernel's calls for the machine's name and
-// memory (src/linux/kernel.h), and the kernel's files for the rest. A file is
-// read through the program's C library, which reads it the same over every
-// kernel layer.
+// the processors this program may run on (src/linux/kernel.h), and the
+// kernel's files for the rest. A file is read through the program's C library,
+// which reads it the same over every kernel layer. The memory and the CPU
+// quota are what this program's control groups allow (`linux::allowed', the
+// same accounting an image makes on Linux, 0.4.19).
 module;
 #include "kernel.h"
 
 module mcpplibs.os.machine;
 
 import std;
+import mcpplibs.os.linux;
 
 namespace mcpplibs::os::machine {
 
@@ -21,21 +24,6 @@ std::string first_line(const char* path) {
     std::string line;
     std::getline(in, line);
     return line;
-}
-
-// The value after `key' in /proc/meminfo, in bytes.
-std::optional<std::uint64_t> meminfo(std::string_view key) {
-    std::ifstream in("/proc/meminfo", std::ios::binary);
-    for (std::string line; std::getline(in, line);) {
-        if (!line.starts_with(key)) continue;
-        std::size_t i = key.size();
-        while (i < line.size() && line[i] == ' ') ++i;
-        std::uint64_t kb = 0;
-        const auto [end, ec] = std::from_chars(line.data() + i, line.data() + line.size(), kb);
-        if (ec != std::errc{}) return std::nullopt;
-        return kb * 1024u;
-    }
-    return std::nullopt;
 }
 
 // The processors online: a list of ranges, `0-3,8-11'.
@@ -71,17 +59,36 @@ int cores_per_package() {
     return 0;
 }
 
-// Cores whose top frequencies differ: performance and efficiency cores.
-bool hybrid(std::uint32_t logical) {
-    if (logical <= 1) return false;
+// Cores whose top frequencies differ, among those this program may run on:
+// performance and efficiency cores.
+bool hybrid(const std::vector<std::uint32_t>& cpus) {
+    if (cpus.size() <= 1) return false;
     std::string first;
-    for (std::uint32_t i = 0; i < logical; ++i) {
+    for (const auto i : cpus) {
         const auto v = first_line(std::format("/sys/devices/system/cpu/cpu{}/cpufreq/cpuinfo_max_freq", i).c_str());
         if (v.empty()) return false;
         if (first.empty()) first = v;
         else if (v != first) return true;
     }
     return false;
+}
+
+// The processors this program may run on: the kernel's affinity mask. Empty
+// where the kernel does not answer.
+std::vector<std::uint32_t> affinity() {
+    std::vector<unsigned long> mask(16);   // 1024 processors; grown while the kernel says the mask is larger
+    long n = 0;
+    for (; mask.size() <= 4096; mask.resize(mask.size() * 2)) {
+        n = k::sched_getaffinity(mask.size() * sizeof(unsigned long), mask.data());
+        if (n != -22 /* EINVAL: the mask is smaller than the kernel's */) break;
+    }
+    std::vector<std::uint32_t> cpus;
+    if (n <= 0) return cpus;
+    const std::size_t bits = static_cast<std::size_t>(n) * 8;
+    for (std::size_t i = 0; i < bits; ++i)
+        if (mask[i / (8 * sizeof(unsigned long))] >> (i % (8 * sizeof(unsigned long))) & 1u)
+            cpus.push_back(static_cast<std::uint32_t>(i));
+    return cpus;
 }
 
 // The value of `key' in /proc/cpuinfo's first processor, or nothing.
@@ -110,23 +117,32 @@ std::string arch() {
 }
 
 std::optional<std::uint64_t> memory() {
+    if (const auto m = linux::allowed().memory) return m;
     k::sysinfo_t s{};
     if (k::sysinfo(&s) != 0) return std::nullopt;
     return s.totalram * (s.mem_unit ? s.mem_unit : 1u);
 }
 
 std::optional<std::uint64_t> memory_available() {
-    if (const auto v = meminfo("MemAvailable:")) return v;
+    if (const auto m = linux::allowed().memory_available) return m;
     return memory();
 }
 
+// The processors this program may run on (the affinity mask; where the kernel
+// does not answer, those online), bounded by its CPU quota; the cores and
+// their kinds among the same.
 processor_count processors() {
     processor_count c;
-    c.logical = online(first_line("/sys/devices/system/cpu/online"));
+    auto cpus = affinity();
+    c.logical = !cpus.empty() ? static_cast<std::uint32_t>(cpus.size())
+                              : online(first_line("/sys/devices/system/cpu/online"));
     if (c.logical == 0) c.logical = std::max(1u, std::thread::hardware_concurrency());
+    if (const auto quota = linux::allowed().processor_quota) c.logical = std::min(c.logical, *quota);
     const int cores = cores_per_package();
     c.physical = cores > 0 ? std::min(static_cast<std::uint32_t>(cores), c.logical) : c.logical;
-    c.heterogeneous = hybrid(c.logical);
+    if (cpus.empty())
+        for (std::uint32_t i = 0; i < c.logical; ++i) cpus.push_back(i);
+    c.heterogeneous = hybrid(cpus);
     return c;
 }
 

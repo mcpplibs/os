@@ -35,15 +35,32 @@ UTest platform_tests{"platform", [] {
         expect(os::machine::arch() == "wasm32") << "Emscripten: the machine is the module's";
         expect(!os::machine::memory() && !os::machine::memory_available()) << "Emscripten: the machine's memory is not known";
     }
-    if constexpr (!os::is_openkal && !os::is_emscripten)
+    // An image is told the memory by openkal (kal_memory_info), which every system okrun runs on
+    // states (0.4.19).
+    if constexpr (!os::is_emscripten)
         expect(os::machine::memory().value_or(0) > 0) << "the machine's memory is known";
     const auto a = os::random::hex(16), b = os::random::hex(16);
     expect(a && a->size() == 32 && b && *a != *b) << "the system's source gives bytes that differ from call to call";
         {
         const auto p = os::machine::processors();
         expect(p.logical >= 1 && p.physical >= 1 && p.physical <= p.logical) << "processors: logical and physical counted";
-        if (!os::is_openkal && !os::is_emscripten)
+        if (!os::is_emscripten)
             expect(os::machine::memory_available().value_or(0) > 0) << "and the memory available now";
+        // ONE DEFINITION IN BOTH FORMS (0.4.19): CI states what the host's own
+        // tools answer --- the processors this program may run on (`nproc'
+        // under the same affinity), the memory it is allowed --- and a native
+        // build and an image are held to the same.
+        if (const auto want = os::env::get("OS_EXPECT_PROCESSORS"))
+            expect(std::to_string(p.logical) == *want)
+                << "the processors are those the host's tools count: " << p.logical << ", expected " << *want;
+        if (const auto want = os::env::get("OS_EXPECT_MEMORY"))
+            expect(std::to_string(os::machine::memory().value_or(0)) == *want)
+                << "the memory is what the host's tools state: " << os::machine::memory().value_or(0) << ", expected " << *want;
+        if (const auto m = os::machine::memory(), avail = os::machine::memory_available(); m && avail)
+            expect(*avail <= *m) << "no more is available than the memory allowed";
+        std::printf("  note  processors %u (physical %u), memory %llu, available %llu\n", p.logical, p.physical,
+                    static_cast<unsigned long long>(os::machine::memory().value_or(0)),
+                    static_cast<unsigned long long>(os::machine::memory_available().value_or(0)));
     }
     {
         // Every system this library defines names its processor; an image

@@ -2,6 +2,54 @@
 
 ## 0.4.19
 
+- **The resources a program is allowed, one definition in both forms.** On Linux
+  `machine::processors()` counts the processors this program may run on (its
+  affinity mask) bounded by its control groups' CPU quota, rounded up;
+  `machine::memory()` is the machine's memory or a smaller limit of its groups
+  (`memory.max`, `memory.high`, over every ancestor its mount shows; cgroup v1's
+  limits); `machine::memory_available()` is the kernel's estimate, or less where a
+  limited group's room is smaller: its limit less its working set, the memory it
+  holds less its inactive file cache. The accounting is `linux::account`, a pure
+  function of the kernel's files, and `linux::allowed`; a native build and an ok
+  image on Linux both make it. Before, the native build counted every processor
+  online and no group's limit, and an image answered the memory "not known",
+  which mcpp took for none: its image ran one compiler at a time (33 translation
+  units in 48 s, against 6.7 s natively on 16 processors). openkal-linux's
+  `kal_memory_info` counts a group's file cache as used, so its answer falls
+  towards nothing as files are read; it is not asked on Linux. On macOS the
+  memory available is the memory-pressure level of the memory
+  (`kern.memorystatus_level`), as an image is told it there.
+- **A copy that keeps whether the file may be started.** `fs::copy_file(from, to,
+  replace = true)`, in the shape of `rename`, writes the bytes beside `to` under a
+  scratch name taken exclusively, marks it executable where the source is and the
+  volume records it, and renames it onto `to`: a reader meets the old file or the
+  whole new one, and an entry there is replaced as a name (a hard link's other
+  names keep their content; a link is replaced, not the node it reaches). Without
+  replacing it publishes by `place`. Nothing is made durable: a copy synchronised
+  file by file took 22 times as long. `fs::copy_tree` copies a node of any kind
+  so, as the standard library's `copy` does: a directory's entries, a file, and
+  a link made again or followed. The standard library's copy carries a
+  POSIX mode, which an ok image does not keep: there the copy of a program could
+  not be started, and a copy over an existing file failed, since it changes the
+  mode of the file it opened (`fchmod`, which the image's C library refuses).
+  mcpp's packages lost the loader's execute bit so, and failed on Windows over a
+  previous package (mcpp#1113).
+- **A tree removed whatever its nodes' writability.** `fs::remove_tree` removes
+  the tree, and where the standard library's removal stops at a node the system
+  will not remove (an entry of a directory without its owner's write; a read-only
+  file on Windows) makes every node writable and removes it again: natively
+  through the system's own calls (the kernel's `chmod`, kernel32's attributes),
+  which a C library on openkal does not make, in an image through the system's
+  own `chmod` or `attrib`, since openkal has no setter for writability. Measured
+  on Linux, the standard library's removal of a tree with a read-only directory
+  fails natively and in an image.
+- **A name's root and parent in the host's rules.** `fs::root` and `fs::parent`
+  answer as `generic` reads a name: on Windows a drive with or without its
+  separator and a share are roots, and a name's parents end at its root. The
+  standard library's `root_path` and `parent_path` answer by the rules it was
+  built for, which in an ok image are POSIX's on every system: there `C:/a` has
+  no root and its parents end at `C:`, and mcpp, asking whether one directory
+  lay within another, asked about a name without its drive (mcpp#1115).
 - **TCP at any address.** `net` reached the loopback alone. `net::listen(endpoint)`
   and `net::connect(endpoint)` take any IPv4 or IPv6 address and port, and give
   `ipc`'s listener and connection, so reads, writes, bounded accepts and `event`'s

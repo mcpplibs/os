@@ -1,6 +1,6 @@
 // The Linux kernel's own calls, for what this package's Linux units ask the
-// system beside openkal: the machine's name, its memory, a volume's kind and
-// an exchange of two entries.
+// system beside openkal: the machine's name, its memory, the processors this
+// program may run on, a volume's kind and an exchange of two entries.
 //
 // THE KERNEL AND NOT THE C LIBRARY. A program over this package chooses its C
 // library, and that library may sit on openkal rather than on the kernel
@@ -38,6 +38,9 @@ inline constexpr unsigned rename_exchange = 2;      // RENAME_EXCHANGE
 // numbers are the kernel's, which every C library on Linux uses.
 long uname(utsname_t* out);
 long sysinfo(sysinfo_t* out);
+// The processors this program may run on: a mask of `size' bytes, one bit per
+// processor; the bytes the kernel wrote, or the negated error number.
+long sched_getaffinity(unsigned long size, unsigned long* mask);
 // The kind (`f_type') of the volume that holds `path'.
 long statfs_type(const char* path, unsigned long long* type);
 long renameat2(int from_dir, const char* from, int to_dir, const char* to, unsigned flags);

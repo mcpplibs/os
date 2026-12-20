@@ -126,6 +126,19 @@ UTest fs_tests{"fs", [] {
             expect(os::fs::same("/a/b", "/a/./b/") && (os::fs::same("/a/B", "/a/b") == (os::host() == os::platform::macos))) << "names compare by components, and by case where the host's names do";
         }
         expect(os::fs::within("/a/b/c", "/a/b") && os::fs::within("/a/b", "/a/b") && !os::fs::within("/a/bc", "/a/b")) << "a name is within a directory by components";
+        // The root and the parent in the host's rules (0.4.19), which an image's standard library
+        // answers by POSIX's on every system (mcpp#1115 W1).
+        expect(os::fs::parent("/a/b") == "/a" && os::fs::parent("/a") == "/" && os::fs::parent("a/b") == "a"
+               && os::fs::parent("a").empty()) << "a name's parent is the name without its last component";
+        if (windows) {
+            expect(os::fs::root("C:\\x\\y") == "C:/" && os::fs::root("C:x") == "C:" && os::fs::root("//srv/share/x") == "//srv/share/"
+                   && os::fs::root("x/y").empty()) << "a drive and a separator, a drive alone, a share, or nothing is a Windows root";
+            expect(os::fs::parent("C:/x/y") == "C:/x" && os::fs::parent("C:/x") == "C:/" && os::fs::parent("C:/") == "C:/"
+                   && os::fs::parent("//srv/share/x") == "//srv/share/") << "and the parents of a Windows name end at its root";
+        } else {
+            expect(os::fs::root("/a/b") == "/" && os::fs::root("a/b").empty()) << "a leading separator, or nothing, is a POSIX root";
+            expect(os::fs::parent("/") == "/") << "and the root is its own parent";
+        }
         const char sep = os::conventions().path_list_separator;
         const std::string list = std::string("/x") + sep + sep + " /y " + sep + (windows ? "\"C:/with space\"" : "/z");
         const auto parts = os::env::split_list(list);
@@ -214,5 +227,178 @@ UTest fs_tests{"fs", [] {
         const auto moved = os::fs::extended(base / "b.txt");
         expect(os::fs::rename(longer, moved, true).has_value() && stdfs::exists(base / "b.txt")) << "and it is renamed";
         stdfs::remove_all(base, ec);
+    }
+}};
+
+// A COPY KEEPS WHETHER THE FILE MAY BE STARTED (0.4.19). The standard library's
+// copy carries a POSIX mode, which an ok image does not keep: its copy was not
+// executable there, and it failed over an existing file (mcpp#1113).
+UTest fs_copy_tests{"fs copies", [] {
+    const auto dir = stdfs::temp_directory_path() / std::format("mcpplibs-os-copy-{}", run_tag());
+    std::error_code ec;
+    stdfs::remove_all(dir, ec);
+    stdfs::create_directories(dir / "src" / "sub", ec);
+    const auto caps = os::fs::caps(dir);
+    const bool records = caps && caps->executable;
+    // Linux's and macOS's volumes record it, natively and in an image; so the
+    // assertions below are reached there.
+    if (!os::is_emscripten && os::host() != os::platform::windows)
+        expect(records) << "a POSIX volume records whether a node may be started";
+    auto starts = [](const stdfs::path& p) {
+        std::error_code e;
+        return (stdfs::status(p, e).permissions() & stdfs::perms::owner_exec) != stdfs::perms::none;
+    };
+
+    const auto program = dir / "src" / "program";
+    expect(os::fs::write(program, "#!/bin/sh\nexit 0\n").has_value()) << "a program is written";
+    if (records) expect(os::fs::set_executable(program, true).has_value() && starts(program)) << "and may be started";
+    const auto copy = dir / "copy";
+    expect(os::fs::copy_file(program, copy).has_value()) << "a file is copied";
+    expect(os::fs::read(copy).value_or("") == "#!/bin/sh\nexit 0\n") << "with its bytes";
+    if (records) expect(starts(copy)) << "and the copy of a program may be started";
+
+    expect(os::fs::write(dir / "src" / "other", "other").has_value()) << "another file is written";
+    expect(os::fs::copy_file(dir / "src" / "other", copy).has_value()) << "a copy over an existing file succeeds";
+    expect(os::fs::read(copy).value_or("") == "other") << "and replaces it";
+    if (records) expect(!starts(copy)) << "and the copy of a file that may not be started may not be";
+    {
+        const auto kept = os::fs::copy_file(program, copy, false);
+        expect(!kept && kept.error().code == os::errc::exists) << "without replacing, an existing file is refused";
+        expect(os::fs::read(copy).value_or("") == "other") << "and left as it was";
+        expect(os::fs::copy_file(program, dir / "fresh", false).has_value()) << "and a name that is not there is copied to";
+        if (records) expect(starts(dir / "fresh")) << "keeping whether it may be started";
+    }
+    {
+        // The name is replaced, not the file: a file's other name keeps its content.
+        if (os::fs::measure(dir).hard_links) {
+            expect(os::fs::write(dir / "shared", "shared").has_value()) << "a file with two names is written";
+            stdfs::create_hard_link(dir / "shared", dir / "shared-too", ec);
+            expect(!ec) << "and linked";
+            expect(os::fs::copy_file(program, dir / "shared").has_value()) << "a copy over one of its names succeeds";
+            expect(os::fs::read(dir / "shared-too").value_or("") == "shared") << "and its other name keeps the content";
+        }
+        // A link at the destination is replaced, not the node it reaches.
+        if (caps && caps->make_links && os::fs::write(dir / "reached", "reached").has_value()
+            && os::fs::create_link("reached", dir / "link", false).has_value()) {
+            expect(os::fs::copy_file(dir / "src" / "other", dir / "link").has_value()) << "a copy over a link succeeds";
+            expect(!stdfs::is_symlink(dir / "link", ec) && os::fs::read(dir / "link").value_or("") == "other")
+                << "and the link is replaced by the copy";
+            expect(os::fs::read(dir / "reached").value_or("") == "reached") << "and the node it reached is left as it was";
+        }
+        // A scratch name a program ended mid-copy left is taken by no later copy.
+        const auto left = dir / "later.tmp-0123456789abcdef";
+        expect(os::fs::write(left, "left").has_value()) << "a scratch name is left beside a destination";
+        expect(os::fs::copy_file(program, dir / "later").has_value()) << "a copy to that destination succeeds";
+        expect(os::fs::read(left).value_or("") == "left") << "and the scratch name left is not taken";
+    }
+    {
+        // The modification time is the copy's, as the standard library's: no
+        // caller asked for the source's.
+        const auto before = os::fs::stamp_of(program);
+        expect(os::fs::copy_file(program, dir / "timed").has_value()) << "a copy is made";
+        const auto after = os::fs::stamp_of(dir / "timed");
+        if (!os::is_emscripten && before && after)
+            expect(after->modified_ns >= before->modified_ns) << "with the time of the copy";
+    }
+    {
+        const auto missing = os::fs::copy_file(dir / "absent", dir / "x");
+        expect(!missing && missing.error().code == os::errc::not_found) << "a missing source is reported";
+        const auto folder = os::fs::copy_file(dir / "src", dir / "y");
+        expect(!folder && folder.error().code == os::errc::is_directory) << "and a directory is not a file to copy";
+    }
+
+    expect(os::fs::write(dir / "src" / "sub" / "deep", "deep").has_value()) << "a nested file is written";
+    if (caps && caps->make_links) (void)os::fs::create_link("program", dir / "src" / "alias", false);
+    expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied";
+    expect(os::fs::read(dir / "tree" / "sub" / "deep").value_or("") == "deep") << "with its nested files";
+    if (records) expect(starts(dir / "tree" / "program")) << "and its programs may be started";
+    if (stdfs::is_symlink(dir / "src" / "alias", ec))
+        expect(stdfs::is_symlink(dir / "tree" / "alias", ec) && os::fs::read_link(dir / "tree" / "alias").value_or("") == "program")
+            << "and its links are made again";
+    expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied again over its copy";
+    {
+        const auto kept = os::fs::copy_tree(dir / "src", dir / "tree", { .replace = false });
+        expect(!kept && kept.error().code == os::errc::exists) << "and, without replacing, refused over it";
+    }
+    // A NODE OF ANY KIND: an entry a caller walks to is copied without asking
+    // its kind first, as the standard library's `copy' copies it.
+    expect(os::fs::copy_tree(dir / "src" / "sub" / "deep", dir / "single").has_value()) << "a file is copied as a node";
+    expect(os::fs::read(dir / "single").value_or("") == "deep") << "with its bytes";
+    if (stdfs::is_symlink(dir / "src" / "alias", ec)) {
+        expect(os::fs::copy_tree(dir / "src" / "alias", dir / "alias-copy").has_value()) << "a link is copied as a node";
+        expect(stdfs::is_symlink(dir / "alias-copy", ec)) << "and made again as a link";
+        expect(os::fs::copy_tree(dir / "src" / "alias", dir / "alias-followed", { .follow_links = true }).has_value())
+            << "or followed";
+        expect(!stdfs::is_symlink(dir / "alias-followed", ec) && starts(dir / "src" / "program") == starts(dir / "alias-followed"))
+            << "to a copy of the file it reaches";
+    }
+    {
+        const auto missing = os::fs::copy_tree(dir / "absent", dir / "z");
+        expect(!missing && missing.error().code == os::errc::not_found) << "and a missing node is reported";
+    }
+
+    // A BOUNDED COST OVER THE STANDARD LIBRARY'S: a scratch name and a rename for
+    // each file, two operations on the directory where the standard library
+    // makes one (ext4: 96 ms against 26 ms for 2000 files of 1 KiB), and no
+    // write to the disk's storage awaited, which cost 22 times. A native build
+    // only: an image's standard library copies without the mode.
+    if constexpr (!os::is_openkal && !os::is_emscripten) {
+        const auto many = dir / "many";
+        stdfs::create_directories(many / "in", ec);
+        const std::string bytes(1024, 'x');
+        for (int i = 0; i < 2000; ++i) (void)os::fs::write(many / "in" / std::format("f{:04}", i), bytes);
+        using clock = std::chrono::steady_clock;
+        const auto t0 = clock::now();
+        stdfs::copy(many / "in", many / "std", stdfs::copy_options::recursive, ec);
+        const auto t1 = clock::now();
+        const bool copied = os::fs::copy_tree(many / "in", many / "os").has_value();
+        const auto t2 = clock::now();
+        const auto ms = [](auto d) { return std::chrono::duration_cast<std::chrono::milliseconds>(d).count(); };
+        std::printf("  note  2000 files: the standard library %lld ms, copy_tree %lld ms\n",
+                    static_cast<long long>(ms(t1 - t0)), static_cast<long long>(ms(t2 - t1)));
+        expect(copied && !ec) << "2000 small files are copied both ways";
+        expect(t2 - t1 <= 5 * (t1 - t0) + std::chrono::milliseconds(100))
+            << "and copy_tree takes at most five times the standard library's time";
+    }
+    stdfs::remove_all(dir, ec);
+}};
+
+// A TREE WITH READ-ONLY NODES IS REMOVED (0.4.19), natively and as an image on
+// every host: a file the system marks read-only (a git pack file on Windows),
+// and on POSIX a directory without its owner's write, each made so by the
+// system's own program, since openkal has no setter for writability. Whether
+// the standard library's removal alone removes it is noted, not asserted: on
+// POSIX it does not, in either form.
+UTest fs_read_only_tests{"fs removes read-only trees", [] {
+    if constexpr (!os::is_emscripten) {   // Emscripten starts no program
+        const auto dir = stdfs::temp_directory_path() / std::format("mcpplibs-os-ro-{}", run_tag());
+        std::error_code ec;
+        stdfs::remove_all(dir, ec);
+        const bool windows = os::host() == os::platform::windows;
+        const auto make = [&](const stdfs::path& tree) {
+            stdfs::create_directories(tree / "locked", ec);
+            expect(os::fs::write(tree / "pack", "pack").has_value()) << "a file is written";
+            expect(os::fs::write(tree / "locked" / "inner", "inner").has_value()) << "and one in a directory";
+            os::process::spawn_options mark;
+            if (windows) {
+                const auto root = os::env::get("SystemRoot").value_or("C:\\Windows");
+                mark.program = os::fs::from_utf8(root + "\\System32\\attrib.exe");
+                mark.args = { "+R", os::fs::utf8(tree / "pack") };
+            } else {
+                mark.program = "/bin/chmod";
+                mark.args = { "a-w", os::fs::utf8(tree / "pack"), os::fs::utf8(tree / "locked") };
+            }
+            const auto marked = os::process::run(mark);
+            expect(marked && marked->status.success()) << "the system's program makes them read-only";
+        };
+        make(dir / "by-std");
+        stdfs::remove_all(dir / "by-std", ec);
+        std::printf("  note  the standard library's removal of a read-only tree: %s\n", ec ? ec.message().c_str() : "removed");
+        make(dir / "by-os");
+        const auto removed = os::fs::remove_tree(dir / "by-os");
+        expect(removed.has_value() && !stdfs::exists(dir / "by-os", ec))
+            << "remove_tree removes it: " << (removed ? std::string("removed") : removed.error().message());
+        expect(os::fs::remove_tree(dir / "absent").has_value()) << "and a tree that is not there is removed";
+        expect(os::fs::remove_tree(dir).has_value() && !stdfs::exists(dir, ec)) << "as is what the standard library left";
     }
 }};

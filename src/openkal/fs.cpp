@@ -145,4 +145,26 @@ bool writable(const std::filesystem::path& node) {
     return !r || r->status.success();
 }
 
+
+// openkal has no setter for writability (SPEC clause 11 item 6): the system's
+// own program makes the tree removable, `chmod -R u+w' on Linux and macOS and
+// `attrib -R /S /D' on Windows, each at its own path.
+result<void> make_removable(const std::filesystem::path& tree) {
+    const std::string doing = std::format("making {} writable", generic_utf8(tree));
+    std::optional<process::bounded_output> r;
+    if (host() == platform::windows) {
+        const auto attrib = system32("attrib.exe");
+        if (!attrib) return std::unexpected(error{ errc::not_supported, doing + ": attrib.exe is not there" });
+        (void)ran(*attrib, { "-R", tree.native() });
+        r = ran(*attrib, { "-R", (tree / "*").native(), "/S", "/D" });
+    } else if (host() == platform::linux || host() == platform::macos) {
+        const auto chmod = system_program({ "/bin/chmod", "/usr/bin/chmod" });
+        if (!chmod) return std::unexpected(error{ errc::not_supported, doing + ": chmod is not there" });
+        r = ran(*chmod, { "-R", "u+w", tree.native() });
+    } else {
+        return std::unexpected(error{ errc::not_supported, doing });
+    }
+    if (!r || !r->status.success()) return std::unexpected(error{ errc::io, doing });
+    return {};
+}
 }  // namespace mcpplibs::os::fs::sys

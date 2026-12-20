@@ -137,6 +137,11 @@ jobs:
           fi
           echo "OS_KEYRING_WRITES=1" >> "$GITHUB_ENV"
 
+      # THE HOST CONTRACT (0.4.19): the host's own answers, which a native build
+      # and an image are held to alike (.github/tools/host-expectations.sh).
+      - name: The host's own answers
+        run: bash .github/tools/host-expectations.sh | tee -a "$GITHUB_ENV"
+
       # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
       - name: An address of this machine off the loopback
         run: bash .github/net-address.sh
@@ -148,6 +153,13 @@ jobs:
           for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test net_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
+
+      - name: The processors under an affinity mask
+        if: runner.os == 'Linux'
+        run: |
+          t=$(find target -path '*/bin/platform_test' -type f | head -1)
+          [ -n "$t" ] || { echo "::error::platform_test was not built"; exit 1; }
+          OS_EXPECT_PROCESSORS=1 taskset -c 0 "$t"
 
       - name: The compile-time constants of a native target (R3)
         run: ( cd checks/constants && mcpp build ) || { echo "::error::a native constant does not hold"; exit 1; }
@@ -258,6 +270,9 @@ jobs:
           fi
           echo "OS_KEYRING_WRITES=1" >> "$GITHUB_ENV"
 
+      - name: The host's own answers
+        run: bash .github/tools/host-expectations.sh | tee -a "$GITHUB_ENV"
+
       # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
       - name: An address of this machine off the loopback
         run: bash .github/net-address.sh
@@ -315,13 +330,13 @@ jobs:
             [ -n "$built" ] || { echo "::error::mcpp did not build"; exit 1; }
             echo "$(cd "$(dirname "$built")" && pwd)" >> "$GITHUB_PATH"
           fi
-      # The platform's runner binds openkal.secret: the images reach the system's store of secrets,
-      # a store of the run's own (a private session bus with a scratch gnome-keyring), and keep, read
-      # and remove a secret in it.
       # tests/net_test.cpp's two programs off the loopback connect to these (0.4.19).
       - name: An address of this machine off the loopback
         run: bash .github/net-address.sh
 
+      # The platform's runner binds openkal.secret: the images reach the system's store of secrets,
+      # a store of the run's own (a private session bus with a scratch gnome-keyring), and keep, read
+      # and remove a secret in it.
       - name: The suites, run here and built for the other architecture
         env:
           OS_EXPECT_KEYRING: available
@@ -332,6 +347,7 @@ jobs:
           sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
           git clone --quiet --depth 1 --branch 0.27.4 https://github.com/openkal-org/openkal-linux.git "$RUNNER_TEMP/okl"
           eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          set -a; eval "$(bash .github/tools/host-expectations.sh | tee /dev/stderr)"; set +a
           mcpp test --target x86_64-openkal 2>&1 | tee tests.log
           for name in platform_test fs_test process_test ipc_test unit_test dirs_terminal_test linux_test watch_test windows_test macos_test text_test keyring_test script_test channel_test net_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not pass as an image"; exit 1; }
@@ -368,7 +384,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: "mcpp.toml\n.github/net-address.sh", sparse-checkout-cone-mode: false }
+        with: { sparse-checkout: "mcpp.toml\n.github/tools/host-expectations.sh\n.github/net-address.sh", sparse-checkout-cone-mode: false }
       - uses: actions/download-artifact@v4
         with: { name: os-test-images, path: out }
       - name: Install xlings (Unix)
@@ -426,12 +442,18 @@ jobs:
           a='${{ matrix.arch }}'
           if command -v sha256sum > /dev/null; then (cd out && sha256sum -c SHA256SUMS)
           else (cd out && shasum -a 256 -c SHA256SUMS); fi
+          set -a; eval "$(bash .github/tools/host-expectations.sh | tee /dev/stderr)"; set +a
           failed=0
           for t in out/"$a"/*_test.oke; do
             echo "::group::$t"
             if "$OKRUN" "$t"; then echo "  ok  $t"; else echo "::error::$t"; failed=1; fi
             echo "::endgroup::"
           done
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "::group::the processors under an affinity mask"
+            OS_EXPECT_PROCESSORS=1 taskset -c 0 "$OKRUN" out/"$a"/platform_test.oke || { echo "::error::platform_test under taskset"; failed=1; }
+            echo "::endgroup::"
+          fi
           exit $failed
 
   # ── EMSCRIPTEN (`wasm32-emscripten`) ────────────────────────────────────────

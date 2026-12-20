@@ -197,6 +197,20 @@ bool same(const std::filesystem::path& a, const std::filesystem::path& b) {
     return fold_equal(generic(a), generic(b), conventions().case_insensitive_names);
 }
 
+std::string root(const std::filesystem::path& name) {
+    const std::string g = generic(name);
+    return g.substr(0, root_length(g, host() == platform::windows));
+}
+
+std::string parent(const std::filesystem::path& name) {
+    const std::string g = generic(name);
+    const auto r = root_length(g, host() == platform::windows);
+    if (g.size() <= r) return g;
+    const auto slash = g.find_last_of('/');
+    if (slash == std::string::npos || slash < r) return g.substr(0, r);
+    return g.substr(0, std::max(slash, r));
+}
+
 bool within(const std::filesystem::path& name, const std::filesystem::path& directory) {
     const bool fold = conventions().case_insensitive_names;
     const std::string n = generic(name), d = generic(directory);
@@ -556,6 +570,137 @@ result<void> rename(const std::filesystem::path& from, const std::filesystem::pa
                                        dir_of(*b), b->relative.data(), b->relative.size(),
                                        replace ? 0 : kal::fs::no_replace.bits);
     if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    return {};
+}
+
+namespace {
+// The scratch file beside `to', removed unless the copy renamed it.
+struct scratch {
+    kal_dir dir{};
+    std::string name;
+    opened_file file;
+    bool kept = false;
+    ~scratch() {
+        if (file.f.h) { kal::fs::close(file.f); file.f = {}; }
+        if (!kept && !name.empty()) kal_fs_remove(dir, name.data(), name.size());
+    }
+};
+
+// One buffer per thread, left as it was: a buffer made and cleared for each
+// file cost a copy of 2000 small files four times the standard library's.
+result<void> copy_bytes(kal_file in, kal_file out, std::string_view doing) {
+    constexpr std::size_t size = std::size_t{1} << 20;
+    thread_local const auto buffer = std::make_unique_for_overwrite<char[]>(size);
+    for (;;) {
+        const kal_intptr n = kal_stream_read(kal::fs::stream_of(in), buffer.get(), size);
+        if (n < 0) return std::unexpected(from_kal(static_cast<int>(-n), doing));
+        if (n == 0) return {};
+        if (auto w = write_all(out, std::string_view(buffer.get(), static_cast<std::size_t>(n)), doing); !w)
+            return std::unexpected(w.error());
+    }
+}
+
+}  // namespace
+
+result<void> copy_file(const std::filesystem::path& from, const std::filesystem::path& to, bool replace) {
+    const std::string doing = std::format("copying {} to {}", generic_utf8(from), generic_utf8(to));
+    auto source = info(from, kal::fs::field::executable, "copying");
+    if (!source) return std::unexpected(source.error());
+    if (source->kind == kal_node_directory)
+        return std::unexpected(error{ errc::is_directory, doing });
+    auto a = where(from, "copying");
+    if (!a) return std::unexpected(a.error());
+    auto b = where(to, "copying");
+    if (!b) return std::unexpected(b.error());
+
+    opened_file in;
+    int rc = kal_fs_open(dir_of(*a), a->relative.data(), a->relative.size(), kal::fs::open::read.bits, &in.f);
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    scratch temp;
+    temp.dir = dir_of(*b);
+    const std::string suffix = unique_suffix();
+    temp.name = b->relative + suffix;
+    const auto flags = kal::fs::open::write | kal::fs::open::create | kal::fs::open::exclusive;
+    rc = kal_fs_open(temp.dir, temp.name.data(), temp.name.size(), flags.bits, &temp.file.f);
+    if (rc != kal_ok) { temp.name.clear(); return std::unexpected(from_kal(rc, doing)); }
+    if (auto c = copy_bytes(in.f, temp.file.f, doing); !c) return std::unexpected(c.error());
+    kal::fs::close(temp.file.f);
+    temp.file.f = {};
+    // The property, not a mode: `kal_fs_set_executable_at' by the scratch name.
+    if ((source->present & kal::fs::field::executable) && source->executable) {
+        rc = kal_fs_set_executable_at(temp.dir, temp.name.data(), temp.name.size(), 1);
+        if (rc != kal_ok && rc != kal_err_not_supported) return std::unexpected(from_kal(rc, doing));
+    }
+    if (!replace) {
+        // Published beside, never over an entry: `place', as `publish' would.
+        auto placed = place(from_utf8(generic_utf8(to) + suffix), to);
+        if (!placed) return std::unexpected(error{ placed.error().code, doing });
+        temp.kept = true;
+        return {};
+    }
+    rc = kal_fs_rename(temp.dir, temp.name.data(), temp.name.size(), temp.dir, b->relative.data(), b->relative.size());
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    temp.kept = true;
+    return {};
+}
+
+result<void> remove_tree(const std::filesystem::path& tree) {
+    const auto failed = [&](std::error_code e) {
+        return std::unexpected(error{ errc::io, std::format("removing {}: {}", generic_utf8(tree), e.message()), e.value() });
+    };
+    std::error_code ec;
+    std::filesystem::remove_all(tree, ec);
+    if (!ec) return {};
+    // Not by the condition: an image's C library reports a directory whose
+    // entry it could not remove as not empty, a native one as denied.
+    if (auto made = sys::make_removable(tree); !made) return std::unexpected(made.error());
+    ec.clear();
+    std::filesystem::remove_all(tree, ec);
+    if (ec) return failed(ec);
+    return {};
+}
+
+result<void> copy_tree(const std::filesystem::path& from, const std::filesystem::path& to, tree_options options) {
+    namespace sfs = std::filesystem;
+    const std::string doing = std::format("copying {} to {}", generic_utf8(from), generic_utf8(to));
+    std::error_code ec;
+    const auto top = sfs::symlink_status(from, ec);
+    if (!sfs::exists(top)) return std::unexpected(error{ errc::not_found, doing });
+    if (sfs::is_symlink(top) && !options.follow_links) {
+        auto target = read_link(from);
+        if (!target) return std::unexpected(target.error());
+        if (sfs::exists(sfs::symlink_status(to, ec))) {
+            if (!options.replace) return std::unexpected(error{ errc::exists, doing });
+            sfs::remove(to, ec);
+        }
+        return create_link(from_utf8(*target), to, sfs::is_directory(from, ec));
+    }
+    if (!sfs::is_directory(from, ec)) return copy_file(from, to, options.replace);
+    sfs::create_directories(to, ec);
+    if (ec) return std::unexpected(error{ errc::io, std::format("{}: {}", doing, ec.message()) });
+    const auto walk = options.follow_links ? sfs::directory_options::follow_directory_symlink
+                                           : sfs::directory_options::none;
+    for (sfs::recursive_directory_iterator it(from, walk, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto dest = to / it->path().lexically_relative(from);
+        const auto st = it->symlink_status(ec);
+        if (ec) break;
+        if (sfs::is_symlink(st) && !options.follow_links) {
+            auto target = read_link(it->path());
+            if (!target) return std::unexpected(target.error());
+            if (sfs::exists(sfs::symlink_status(dest, ec))) {
+                if (!options.replace) return std::unexpected(error{ errc::exists, std::format("copying {}", generic_utf8(dest)) });
+                sfs::remove(dest, ec);
+            }
+            if (auto made = create_link(from_utf8(*target), dest, sfs::is_directory(it->path(), ec)); !made)
+                return std::unexpected(made.error());
+        } else if (it->is_directory(ec)) {
+            sfs::create_directories(dest, ec);
+        } else if (auto copied = copy_file(it->path(), dest, options.replace); !copied) {
+            return std::unexpected(copied.error());
+        }
+        if (ec) break;
+    }
+    if (ec) return std::unexpected(error{ errc::io, std::format("{}: {}", doing, ec.message()) });
     return {};
 }
 
