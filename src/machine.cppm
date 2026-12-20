@@ -2,7 +2,8 @@
 // question of the kernel layer (part 2 §7.2, G7 is not in openkal).
 //
 // Each answer comes from the system's own service, in an implementation unit
-// per system (src/<os>/machine.cpp); an image answers from none of them.
+// per system (src/<os>/machine.cpp); an image answers from what openkal states:
+// the parallelism and the memory (0.4.18), not the processor's model.
 export module mcpplibs.os.machine;
 
 import std;
@@ -15,12 +16,15 @@ export namespace mcpplibs::os::machine {
 // `aarch64', `riscv64', or the system's own word.
 std::string arch();
 
-// The physical memory, in bytes.
+// The physical memory, in bytes; in an image, the most the environment lets the
+// program use (openkal's kal_memory_info: the machine's, or a smaller limit set
+// on the program), 0.4.18.
 std::optional<std::uint64_t> memory();
 
 // The memory the system could give a program now without paging, in bytes:
 // MemAvailable on Linux, free and inactive pages on macOS, the available
-// physical memory on Windows (0.2.0).
+// physical memory on Windows (0.2.0); in an image, what openkal states can be
+// given to it now (0.4.18).
 std::optional<std::uint64_t> memory_available();
 
 // The processors: those online, the cores beneath them, and whether the cores

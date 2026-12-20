@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.18
+
+- **The memory, in an ok image.** `machine::memory()` and `machine::memory_available()`
+  answered "not known" in an image, whose machine module asked openkal only for the
+  parallelism. openkal states both (`kal_memory_info`, since 0.23), and every system
+  okrun runs on fills them: the most the program may use, the machine's or a smaller
+  limit set on it, and what can be given to it now. A program that sized its work by
+  the memory available took "not known" for none: mcpp's image ran one compiler at a
+  time, a build of 33 translation units took 48 s where the native mcpp took 6.7 s on
+  the same 16 processors.
+
 ## 0.4.17
 
 - **`exec` where no image is replaced ends as the program ended.** In an ok image

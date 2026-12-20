@@ -35,14 +35,16 @@ UTest platform_tests{"platform", [] {
         expect(os::machine::arch() == "wasm32") << "Emscripten: the machine is the module's";
         expect(!os::machine::memory() && !os::machine::memory_available()) << "Emscripten: the machine's memory is not known";
     }
-    if constexpr (!os::is_openkal && !os::is_emscripten)
+    // An image is told the memory by openkal (kal_memory_info), which every system okrun runs on
+    // states (0.4.18).
+    if constexpr (!os::is_emscripten)
         expect(os::machine::memory().value_or(0) > 0) << "the machine's memory is known";
     const auto a = os::random::hex(16), b = os::random::hex(16);
     expect(a && a->size() == 32 && b && *a != *b) << "the system's source gives bytes that differ from call to call";
         {
         const auto p = os::machine::processors();
         expect(p.logical >= 1 && p.physical >= 1 && p.physical <= p.logical) << "processors: logical and physical counted";
-        if (!os::is_openkal && !os::is_emscripten)
+        if (!os::is_emscripten)
             expect(os::machine::memory_available().value_or(0) > 0) << "and the memory available now";
     }
     {
