@@ -330,7 +330,9 @@ result<bounded_output> run(spawn_options options, const bounds& limits, std::str
 // program's three streams, in a unit bound to this program, and this program
 // ends as it ended. There the unit holds the terminal's foreground where this
 // program holds it, and a request to end this program is passed on to the
-// program (0.4.15). Either way the status a caller sees is the program's own.
+// program (0.4.15). Either way the status a caller sees is the program's own:
+// ended by the request, this program ends as the request ends a program, and a
+// program a signal ended reads 128 + n to a shell (0.4.17).
 // Streams other than `inherit' are refused: nothing remains to read them.
 result<void> exec(spawn_options options);
 

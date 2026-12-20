@@ -835,7 +835,13 @@ result<void> exec(spawn_options o) {
         p->detach();
         (void)take_foreground();
     }
-    std::exit(ended->code);
+    // This program ends as the program ended. Ended by the request this one passed on, it ends as
+    // that request ends a program (a shell sees 130 or 143). Otherwise with the program's status,
+    // where a program a signal ended has the number a shell reports for it, 128 + n: the bare
+    // number (2 for an interrupt, 15 for a termination) read as an ordinary failure (0.4.17). A
+    // Windows program's status is its code either way.
+    if (passed && ended->by_environment) interrupt::end_as_requested();
+    std::exit(host() == platform::windows ? ended->code : ended->shell_code());
 }
 
 result<program> self() {
