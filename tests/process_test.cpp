@@ -82,6 +82,21 @@ int run_errand(std::string_view errand) {
         (void)os::stdio::write_error(r ? "returned" : r.error().message());
         return 1;
     }
+    if (errand == "become-waiting") {
+        // This program becomes a copy of itself that waits (OS_TEST_DIR as given).
+        auto o = copy_of_self("waiting");
+        o.in = o.out = o.err = os::process::stdio::inherit;
+        o.env = { { "OS_TEST_DIR", os::env::get("OS_TEST_DIR").value_or("") } };
+        (void)os::process::exec(o);
+        return 1;
+    }
+    if (errand == "waiting") {
+        // Says it has started in OS_TEST_DIR, then waits longer than any starter does.
+        const auto dir = os::env::get("OS_TEST_DIR").value_or("");
+        (void)os::fs::write(std::filesystem::path(dir) / "started", "x");
+        std::this_thread::sleep_for(std::chrono::seconds(60));
+        return 0;
+    }
     if (errand == "seven") {
         (void)os::stdio::write_output("became");
         return 7;
@@ -591,6 +606,35 @@ UTest process_tests{"process", [] {
             auto r = os::process::run(o);
             expect(!r && r.error().code == os::errc::not_supported) << "a joined command line is refused where a program receives a vector";
         }
+    }
+    {
+        // A request to end a program that became another reaches the other, and the first ends
+        // as the request ends a program: 143 to a shell. In an ok image, which replaces no image,
+        // the first passed the request on and ended with the bare number (15) through 0.4.16.
+        const auto dir = std::filesystem::temp_directory_path() / std::format("os-become-ended-{}", os::process::self()->id);
+        std::filesystem::create_directories(dir);
+        auto o = copy("become-waiting");
+        o.in = o.out = o.err = os::process::stdio::null;
+        o.env = { { "OS_TEST_DIR", os::fs::generic_utf8(dir) } };
+        auto p = os::process::process::spawn(o);
+        expect(static_cast<bool>(p)) << "the program that becomes another starts";
+        if (p) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            while (!std::filesystem::exists(dir / "started") && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            p->terminate();
+            auto st = p->wait_for(std::chrono::seconds(20));
+            const bool ended = st && st->has_value();
+            if (!ended) p->end_unit();
+            expect(ended) << "a request to end a program that became another ends it";
+            if (ended && os::host() != os::platform::windows)
+                expect((*st)->by_environment && (*st)->shell_code() == 143)
+                    << "it ends as the request ends a program: 143 to a shell, not " << (*st)->code;
+            else if (ended)
+                expect((*st)->by_environment) << "it ends as the request ends a program";
+        }
+        std::filesystem::remove_all(dir);
     }
     if (!os::is_openkal) {
         auto r = os::process::run(copy("end-closed"));

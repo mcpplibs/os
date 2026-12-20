@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.17
+
+- **`exec` where no image is replaced ends as the program ended.** In an ok image
+  (and on Windows) the program runs bound to this one, and this one ended with
+  the program's bare status: a program a signal ended gave its number, so a
+  shell read an interrupt as 2 and a termination as 15, both ordinary failures.
+  A request to end this one that it passed on now ends it as the request ends a
+  program (130 or 143 to a shell, an end by request to a waiting starter), and a
+  program a signal ended otherwise reads 128 + n. A Windows program's status is
+  its code, as before. Measured through xlings' image, whose shims now become
+  their programs (xim-pkgindex#2172).
+
 ## 0.4.16
 
 - **Who owns a node, in an ok image.** `fs::owner_of` answered "not known" in an
