@@ -44,6 +44,14 @@
   standard library's removal of a tree with a read-only directory fails natively
   and in an image.
 
+- **A name's root and parent in the host's rules.** `fs::root` and `fs::parent`
+  answer as `generic` reads a name: on Windows a drive with or without its
+  separator and a share are roots, and a name's parents end at its root. The
+  standard library's `root_path` and `parent_path` answer by the rules it was
+  built for, which in an ok image are POSIX's on every system: there `C:/a` has
+  no root and its parents end at `C:`, and mcpp, asking whether one directory
+  lay within another, asked about a name without its drive (mcpp#1115).
+
 ## 0.4.17
 
 - **`exec` where no image is replaced ends as the program ended.** In an ok image

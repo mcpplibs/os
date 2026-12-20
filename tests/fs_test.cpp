@@ -126,6 +126,19 @@ UTest fs_tests{"fs", [] {
             expect(os::fs::same("/a/b", "/a/./b/") && (os::fs::same("/a/B", "/a/b") == (os::host() == os::platform::macos))) << "names compare by components, and by case where the host's names do";
         }
         expect(os::fs::within("/a/b/c", "/a/b") && os::fs::within("/a/b", "/a/b") && !os::fs::within("/a/bc", "/a/b")) << "a name is within a directory by components";
+        // The root and the parent in the host's rules (0.4.18), which an image's standard library
+        // answers by POSIX's on every system (mcpp#1115 W1).
+        expect(os::fs::parent("/a/b") == "/a" && os::fs::parent("/a") == "/" && os::fs::parent("a/b") == "a"
+               && os::fs::parent("a").empty()) << "a name's parent is the name without its last component";
+        if (windows) {
+            expect(os::fs::root("C:\\x\\y") == "C:/" && os::fs::root("C:x") == "C:" && os::fs::root("//srv/share/x") == "//srv/share/"
+                   && os::fs::root("x/y").empty()) << "a drive and a separator, a drive alone, a share, or nothing is a Windows root";
+            expect(os::fs::parent("C:/x/y") == "C:/x" && os::fs::parent("C:/x") == "C:/" && os::fs::parent("C:/") == "C:/"
+                   && os::fs::parent("//srv/share/x") == "//srv/share/") << "and the parents of a Windows name end at its root";
+        } else {
+            expect(os::fs::root("/a/b") == "/" && os::fs::root("a/b").empty()) << "a leading separator, or nothing, is a POSIX root";
+            expect(os::fs::parent("/") == "/") << "and the root is its own parent";
+        }
         const char sep = os::conventions().path_list_separator;
         const std::string list = std::string("/x") + sep + sep + " /y " + sep + (windows ? "\"C:/with space\"" : "/z");
         const auto parts = os::env::split_list(list);

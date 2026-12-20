@@ -61,11 +61,20 @@ std::filesystem::path from_utf8(std::string_view text);
 // `//server/share'; `C:x' is relative to the drive's current directory).
 // `same': one spelling, compared without case where the host's names are.
 // `within': the name is the directory or beneath it, by components.
+// `root' (0.4.18): the root the generic spelling begins with (`/', `C:/', `C:',
+// `//server/share/'), or empty for a relative name. `parent' (0.4.18): the
+// generic spelling without its last component; a root is its own parent and a
+// name of one relative component has the empty one. The standard library's
+// `root_path' and `parent_path' answer by the rules the library was built for,
+// which in an ok image are POSIX's on every system: there `C:/a' has no root
+// and its parents end at `C:'.
 std::string generic(const std::filesystem::path& name);
 std::string native(const std::filesystem::path& name);
 bool is_absolute(const std::filesystem::path& name);
 bool same(const std::filesystem::path& a, const std::filesystem::path& b);
 bool within(const std::filesystem::path& name, const std::filesystem::path& directory);
+std::string root(const std::filesystem::path& name);
+std::string parent(const std::filesystem::path& name);
 
 // THE NAME A NODE IS KNOWN BY, ASKING THE FILE SYSTEM (0.2.1): the absolute
 // name with every link followed and, on Windows, every short (8.3) component

@@ -197,6 +197,20 @@ bool same(const std::filesystem::path& a, const std::filesystem::path& b) {
     return fold_equal(generic(a), generic(b), conventions().case_insensitive_names);
 }
 
+std::string root(const std::filesystem::path& name) {
+    const std::string g = generic(name);
+    return g.substr(0, root_length(g, host() == platform::windows));
+}
+
+std::string parent(const std::filesystem::path& name) {
+    const std::string g = generic(name);
+    const auto r = root_length(g, host() == platform::windows);
+    if (g.size() <= r) return g;
+    const auto slash = g.find_last_of('/');
+    if (slash == std::string::npos || slash < r) return g.substr(0, r);
+    return g.substr(0, std::max(slash, r));
+}
+
 bool within(const std::filesystem::path& name, const std::filesystem::path& directory) {
     const bool fold = conventions().case_insensitive_names;
     const std::string n = generic(name), d = generic(directory);
