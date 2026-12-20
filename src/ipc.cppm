@@ -89,6 +89,10 @@ public:
     result<connection> accept();
     result<std::optional<connection>> accept_for(std::chrono::milliseconds timeout);
     void close();
+    // A listener openkal made elsewhere (a stream-shaped `kal_listener', carried as its word;
+    // `net::listen'), adopted: this object releases it and removes no name. Its connections
+    // carry what `what' says.
+    static listener adopt(std::uintptr_t link, carrying what = carrying::bytes);
     // For the implementation (os.event): the `kal_listener' word, and whether its connections
     // carry handles.
     std::uintptr_t link() const noexcept { return listener_; }

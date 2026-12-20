@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.19
+
+- **TCP at any address.** `net` reached the loopback alone. `net::listen(endpoint)`
+  and `net::connect(endpoint)` take any IPv4 or IPv6 address and port, and give
+  `ipc`'s listener and connection, so reads, writes, bounded accepts and `event`'s
+  queue work on them unchanged; `net::local` and `net::peer` say where each end
+  is. `net::address` reads what an address is written as (RFC 4291's forms, a
+  decimal scope, no leading zero in an IPv4 part) and writes RFC 5952's form;
+  `net::endpoint` adds the port (`[2001:db8::1]:443`). `ipc::listener::adopt`
+  takes a listener openkal made elsewhere. Names are not resolved, as openkal has
+  no resolver, and a connect is bounded only by the system. Tested on every
+  target with two programs off the loopback, at an address each CI runner finds
+  for itself ([design](.agents/docs/2026-12-21-net-addresses-design.md)).
+
 ## 0.4.17
 
 - **`exec` where no image is replaced ends as the program ended.** In an ok image
