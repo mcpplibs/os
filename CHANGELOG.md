@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.18
+## 0.4.19
 
 - **The resources a program is allowed, one definition in both forms.** On Linux
   `machine::processors()` counts the processors this program may run on (its
@@ -40,10 +40,9 @@
   file on Windows) makes every node writable and removes it again: natively
   through the system's own calls (the kernel's `chmod`, kernel32's attributes),
   which a C library on openkal does not make, in an image through the system's
-  own `chmod` or `attrib`, since openkal has no setter for writability. Measured on Linux, the
-  standard library's removal of a tree with a read-only directory fails natively
-  and in an image.
-
+  own `chmod` or `attrib`, since openkal has no setter for writability. Measured
+  on Linux, the standard library's removal of a tree with a read-only directory
+  fails natively and in an image.
 - **A name's root and parent in the host's rules.** `fs::root` and `fs::parent`
   answer as `generic` reads a name: on Windows a drive with or without its
   separator and a share are roots, and a name's parents end at its root. The

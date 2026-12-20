@@ -50,7 +50,7 @@ std::optional<std::string> translator() {
     return classify_translator(facts);
 }
 
-// --- the resources allowed (0.4.18) ------------------------------------------
+// --- the resources allowed (0.4.19) ------------------------------------------
 
 namespace {
 

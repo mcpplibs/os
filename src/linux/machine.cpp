@@ -3,7 +3,7 @@
 // kernel's files for the rest. A file is read through the program's C library,
 // which reads it the same over every kernel layer. The memory and the CPU
 // quota are what this program's control groups allow (`linux::allowed', the
-// same accounting an image makes on Linux, 0.4.18).
+// same accounting an image makes on Linux, 0.4.19).
 module;
 #include "kernel.h"
 

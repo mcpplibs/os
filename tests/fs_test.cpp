@@ -126,7 +126,7 @@ UTest fs_tests{"fs", [] {
             expect(os::fs::same("/a/b", "/a/./b/") && (os::fs::same("/a/B", "/a/b") == (os::host() == os::platform::macos))) << "names compare by components, and by case where the host's names do";
         }
         expect(os::fs::within("/a/b/c", "/a/b") && os::fs::within("/a/b", "/a/b") && !os::fs::within("/a/bc", "/a/b")) << "a name is within a directory by components";
-        // The root and the parent in the host's rules (0.4.18), which an image's standard library
+        // The root and the parent in the host's rules (0.4.19), which an image's standard library
         // answers by POSIX's on every system (mcpp#1115 W1).
         expect(os::fs::parent("/a/b") == "/a" && os::fs::parent("/a") == "/" && os::fs::parent("a/b") == "a"
                && os::fs::parent("a").empty()) << "a name's parent is the name without its last component";
@@ -230,7 +230,7 @@ UTest fs_tests{"fs", [] {
     }
 }};
 
-// A COPY KEEPS WHETHER THE FILE MAY BE STARTED (0.4.18). The standard library's
+// A COPY KEEPS WHETHER THE FILE MAY BE STARTED (0.4.19). The standard library's
 // copy carries a POSIX mode, which an ok image does not keep: its copy was not
 // executable there, and it failed over an existing file (mcpp#1113).
 UTest fs_copy_tests{"fs copies", [] {
@@ -363,7 +363,7 @@ UTest fs_copy_tests{"fs copies", [] {
     stdfs::remove_all(dir, ec);
 }};
 
-// A TREE WITH READ-ONLY NODES IS REMOVED (0.4.18), natively and as an image on
+// A TREE WITH READ-ONLY NODES IS REMOVED (0.4.19), natively and as an image on
 // every host: a file the system marks read-only (a git pack file on Windows),
 // and on POSIX a directory without its owner's write, each made so by the
 // system's own program, since openkal has no setter for writability. Whether

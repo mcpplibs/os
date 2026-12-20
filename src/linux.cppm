@@ -25,7 +25,7 @@ struct translator_facts {
 };
 std::optional<std::string> classify_translator(const translator_facts& facts);
 
-// THE RESOURCES THIS PROGRAM IS ALLOWED (0.4.18): the machine's memory and the
+// THE RESOURCES THIS PROGRAM IS ALLOWED (0.4.19): the machine's memory and the
 // kernel's estimate of what is available, each bounded by the control groups
 // the program is in, and the processors the groups' CPU quota allows. There is
 // no portable notion of a control group, which is why this is here; `machine'

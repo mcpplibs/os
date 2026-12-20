@@ -92,7 +92,7 @@ bool writable(const std::filesystem::path&) { return true; }
 
 
 // Each read-only file's attribute cleared by kernel32, whatever C library the program
-// links: a C library on openkal changes no mode (0.4.18). A directory's read-only
+// links: a C library on openkal changes no mode (0.4.19). A directory's read-only
 // attribute does not keep its entries from removal.
 result<void> make_removable(const std::filesystem::path& tree) {
     constexpr okos_dword readOnly = 0x1, invalidAttributes = 0xFFFFFFFF;

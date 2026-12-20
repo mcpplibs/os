@@ -26,7 +26,7 @@ UTest linux_tests{"linux", [] {
     }
 }};
 
-// THE RESOURCES ALLOWED (0.4.18), from fixed texts: the kernel's files as a
+// THE RESOURCES ALLOWED (0.4.19), from fixed texts: the kernel's files as a
 // machine without a limit, a cgroup v2 group and its ancestors, v1, a group
 // whose file cache fills its limit, and a small quota.
 namespace {

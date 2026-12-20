@@ -61,8 +61,8 @@ std::filesystem::path from_utf8(std::string_view text);
 // `//server/share'; `C:x' is relative to the drive's current directory).
 // `same': one spelling, compared without case where the host's names are.
 // `within': the name is the directory or beneath it, by components.
-// `root' (0.4.18): the root the generic spelling begins with (`/', `C:/', `C:',
-// `//server/share/'), or empty for a relative name. `parent' (0.4.18): the
+// `root' (0.4.19): the root the generic spelling begins with (`/', `C:/', `C:',
+// `//server/share/'), or empty for a relative name. `parent' (0.4.19): the
 // generic spelling without its last component; a root is its own parent and a
 // name of one relative component has the empty one. The standard library's
 // `root_path' and `parent_path' answer by the rules the library was built for,
@@ -252,7 +252,7 @@ result<identity> identity_of(const std::filesystem::path& node);
 result<void> rename(const std::filesystem::path& from, const std::filesystem::path& to,
                     bool replace = true);
 
-// --- copies (0.4.18) -----------------------------------------------------------
+// --- copies (0.4.19) -----------------------------------------------------------
 
 // A COPY THAT KEEPS WHETHER THE FILE MAY BE STARTED, in the shape of `rename'.
 // The bytes are written beside `to', under `<name>.tmp-<16 hex digits>' taken
@@ -293,7 +293,7 @@ struct tree_options {
 result<void> copy_tree(const std::filesystem::path& from, const std::filesystem::path& to,
                        tree_options options = {});
 
-// A TREE REMOVED WHATEVER ITS NODES' WRITABILITY (0.4.18). The standard
+// A TREE REMOVED WHATEVER ITS NODES' WRITABILITY (0.4.19). The standard
 // library's removal stops at a node the system will not remove: on POSIX an
 // entry of a directory without its owner's write (a payload unpacked with
 // its modes), on Windows a read-only file under a library that does not clear

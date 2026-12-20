@@ -137,7 +137,7 @@ jobs:
           fi
           echo "OS_KEYRING_WRITES=1" >> "$GITHUB_ENV"
 
-      # THE HOST CONTRACT (0.4.18): the host's own answers, which a native build
+      # THE HOST CONTRACT (0.4.19): the host's own answers, which a native build
       # and an image are held to alike (.github/tools/host-expectations.sh).
       - name: The host's own answers
         run: bash .github/tools/host-expectations.sh | tee -a "$GITHUB_ENV"

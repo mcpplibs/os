@@ -34,7 +34,7 @@ std::optional<std::uint64_t> memory() { return sysctl_value<std::uint64_t>("hw.m
 // The memory-pressure level, a percentage of the memory, as an ok image is
 // told it on macOS (openkal-macos's kal_memory_info): what the system could
 // give now without compressing or paging, one definition in both forms
-// (0.4.18). Free and inactive pages, the earlier answer, leave out what the
+// (0.4.19). Free and inactive pages, the earlier answer, leave out what the
 // system reclaims at once (purgeable, speculative) and count what it cannot.
 std::optional<std::uint64_t> memory_available() {
     const auto total = memory();

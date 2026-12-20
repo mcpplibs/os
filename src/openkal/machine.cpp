@@ -1,6 +1,6 @@
 // mcpplibs.os.machine in an ok image: see src/openkal/openkal.cpp.
 //
-// ONE DEFINITION IN BOTH FORMS (0.4.18). On Linux the image makes the
+// ONE DEFINITION IN BOTH FORMS (0.4.19). On Linux the image makes the
 // accounting a native build makes (`linux::allowed': the control groups'
 // limits over the kernel's estimate, read from the kernel's files, which the
 // image reads as a program on Linux does); elsewhere openkal states the

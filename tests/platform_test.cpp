@@ -36,7 +36,7 @@ UTest platform_tests{"platform", [] {
         expect(!os::machine::memory() && !os::machine::memory_available()) << "Emscripten: the machine's memory is not known";
     }
     // An image is told the memory by openkal (kal_memory_info), which every system okrun runs on
-    // states (0.4.18).
+    // states (0.4.19).
     if constexpr (!os::is_emscripten)
         expect(os::machine::memory().value_or(0) > 0) << "the machine's memory is known";
     const auto a = os::random::hex(16), b = os::random::hex(16);
@@ -46,7 +46,7 @@ UTest platform_tests{"platform", [] {
         expect(p.logical >= 1 && p.physical >= 1 && p.physical <= p.logical) << "processors: logical and physical counted";
         if (!os::is_emscripten)
             expect(os::machine::memory_available().value_or(0) > 0) << "and the memory available now";
-        // ONE DEFINITION IN BOTH FORMS (0.4.18): CI states what the host's own
+        // ONE DEFINITION IN BOTH FORMS (0.4.19): CI states what the host's own
         // tools answer --- the processors this program may run on (`nproc'
         // under the same affinity), the memory it is allowed --- and a native
         // build and an image are held to the same.

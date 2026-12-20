@@ -42,7 +42,7 @@ bool writable(const std::filesystem::path& node) { return ::access(node.c_str(),
 
 // Each directory made the owner's to change (0700) by the kernel's own call: a C
 // library on openkal changes no mode but "every class may start it" and "none may"
-// (0.4.18). A file's mode does not decide its removal on POSIX. Emscripten's file
+// (0.4.19). A file's mode does not decide its removal on POSIX. Emscripten's file
 // system keeps no owner, and its C library is the only one there.
 result<void> make_removable(const std::filesystem::path& tree) {
     std::error_code ec;

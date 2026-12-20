@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The host's own answers to the questions of the host contract (docs/design.md),
 # as `NAME=value' lines for $GITHUB_ENV: tests/platform_test.cpp holds a native
-# build and an image to them, so the two forms answer alike (0.4.18).
+# build and an image to them, so the two forms answer alike (0.4.19).
 #
 #   OS_EXPECT_PROCESSORS  the processors this program may run on: `nproc' (the
 #                         affinity mask) bounded by the control groups' quota on

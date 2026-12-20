@@ -3,7 +3,7 @@
 //
 // Each answer comes from the system's own service, in an implementation unit
 // per system (src/<os>/machine.cpp). The processors and the memory are what
-// this program is allowed, one definition natively and in an image (0.4.18,
+// this program is allowed, one definition natively and in an image (0.4.19,
 // docs/design.md, the host contract): on Linux both forms make the same
 // accounting of the control groups (`linux::account'); elsewhere an image asks
 // openkal, whose answer there is the one a native build reads. An image is not
@@ -29,11 +29,11 @@ std::optional<std::uint64_t> memory();
 // program or its own working set, in bytes: MemAvailable on Linux, or a
 // limited group's room where smaller (its limit less the memory it holds less
 // its inactive file cache); the memory-pressure level of the memory on macOS;
-// the available physical memory on Windows (0.4.18).
+// the available physical memory on Windows (0.4.19).
 std::optional<std::uint64_t> memory_available();
 
 // The processors this program may run on --- on Linux its affinity mask,
-// bounded by its control groups' CPU quota, rounded up (0.4.18) --- the cores
+// bounded by its control groups' CPU quota, rounded up (0.4.19) --- the cores
 // among them, and whether the cores differ in speed (performance and
 // efficiency cores), when a count of cores overstates the work they do
 // together (0.2.0).
