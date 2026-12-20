@@ -156,6 +156,10 @@ inline okos_dword GetFileAttributesW(const okos_wchar* a0) {
     static const auto f = find<okos_dword (__stdcall*)(const okos_wchar*)>("GetFileAttributesW");
     return f(a0);
 }
+inline okos_bool SetFileAttributesW(const okos_wchar* a0, okos_dword a1) {
+    static const auto f = find<okos_bool (__stdcall*)(const okos_wchar*, okos_dword)>("SetFileAttributesW");
+    return f(a0, a1);
+}
 inline unsigned long long GetTickCount64() {
     static const auto f = find<unsigned long long (__stdcall*)()>("GetTickCount64");
     return f();

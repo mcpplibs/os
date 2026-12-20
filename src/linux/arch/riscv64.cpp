@@ -30,6 +30,7 @@ constexpr long nr_getrusage = 165,
                nr_uname = 160,
                nr_sysinfo = 179,
                nr_sched_getaffinity = 123,
+               nr_fchmodat = 53,
                nr_statfs = 43,
                nr_renameat2 = 276,
                nr_geteuid = 175, nr_umask = 166,
@@ -81,6 +82,10 @@ void raise_signal(int signal) {
 unsigned effective_user() { return static_cast<unsigned>(call(nr_geteuid)); }
 
 unsigned creation_mask(unsigned mask) { return static_cast<unsigned>(call(nr_umask, static_cast<long>(mask))); }
+
+long change_mode(const char* path, unsigned mode) {
+    return call(nr_fchmodat, -100 /* AT_FDCWD */, reinterpret_cast<long>(path), static_cast<long>(mode));
+}
 
 }  // namespace mcpplibs::os::kernel
 

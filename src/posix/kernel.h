@@ -42,6 +42,10 @@ unsigned effective_user();
 // The creation mask set to `mask'; the previous one is returned. The kernel
 // applies it to every file the process creates, whatever library asks.
 unsigned creation_mask(unsigned mask);
+// The mode of the node `path' names set to `mode' (chmod). A C library on
+// openkal changes no mode but "every class may start it" and "none may";
+// the kernel changes the one asked (0.4.18, `fs::remove_tree').
+long change_mode(const char* path, unsigned mode);
 
 inline constexpr int sigpipe = 13;   // the same number on Linux and macOS
 

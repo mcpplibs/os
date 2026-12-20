@@ -5,11 +5,13 @@ module;
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "kernel.h"
 
 module mcpplibs.os.fs;
 
 import std;
 import mcpplibs.os.error;
+import mcpplibs.os.platform;
 
 namespace mcpplibs::os::fs::sys {
 
@@ -37,18 +39,29 @@ owner owner_of(const std::filesystem::path& node) {
 
 bool writable(const std::filesystem::path& node) { return ::access(node.c_str(), W_OK) == 0; }
 
-// Through the standard library, which sets the owner's write bit on POSIX and
-// clears the read-only attribute on Windows.
-result<void> make_writable(const std::filesystem::path& tree) {
+
+// Each directory made the owner's to change (0700) by the kernel's own call: a C
+// library on openkal changes no mode but "every class may start it" and "none may"
+// (0.4.18). A file's mode does not decide its removal on POSIX. Emscripten's file
+// system keeps no owner, and its C library is the only one there.
+result<void> make_removable(const std::filesystem::path& tree) {
     std::error_code ec;
-    std::filesystem::permissions(tree, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+    auto open_up = [&](const std::filesystem::path& dir) -> long {
+        if constexpr (is_emscripten) {
+            std::filesystem::permissions(dir, std::filesystem::perms::owner_all, std::filesystem::perm_options::add, ec);
+            return ec ? -1 : 0;
+        } else {
+            return kernel::change_mode(dir.c_str(), 0700);
+        }
+    };
+    if (!std::filesystem::is_directory(tree, ec)) return {};
+    long failed = open_up(tree);
     for (std::filesystem::recursive_directory_iterator it(tree, std::filesystem::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (it->is_symlink(ec)) continue;   // a link's target is not this tree's
-        std::filesystem::permissions(it->path(), std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
-        if (ec) break;
-    }
-    if (ec) return std::unexpected(error{ errc::io, std::format("making {} writable: {}", generic_utf8(tree), ec.message()), ec.value() });
+         !ec && it != end; it.increment(ec))
+        if (!it->is_symlink(ec) && it->is_directory(ec) && failed == 0) failed = open_up(it->path());
+    if (failed != 0 || ec)
+        return std::unexpected(error{ errc::io, std::format("making {} removable: {}", generic_utf8(tree),
+            ec ? ec.message() : std::generic_category().message(static_cast<int>(-failed))) });
     return {};
 }
 

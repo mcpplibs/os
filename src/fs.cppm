@@ -286,9 +286,11 @@ result<void> copy_tree(const std::filesystem::path& from, const std::filesystem:
 // library's removal stops at a node the system will not remove: on POSIX an
 // entry of a directory without its owner's write (a payload unpacked with
 // its modes), on Windows a read-only file under a library that does not clear
-// the attribute (a git pack file). Then every node beneath `tree' is made
-// writable by its owner and the removal made again: natively through the
-// standard library, in an image through the system's own program (`chmod',
+// the attribute (a git pack file). Then every directory beneath `tree' is
+// made its owner's to change and every read-only file's attribute cleared, and
+// the removal made again: natively through the system's own calls (the
+// kernel's `chmod', kernel32's attributes), which a C library on openkal does
+// not make, and in an image through the system's own program (`chmod',
 // `attrib'), since openkal has no setter for writability. A tree that is not
 // there is removed.
 result<void> remove_tree(const std::filesystem::path& tree);
@@ -356,8 +358,10 @@ bool exchange_unsupported(int condition);
 std::string volume_type(const std::filesystem::path& directory);
 owner owner_of(const std::filesystem::path& node);
 bool writable(const std::filesystem::path& node);
-// Every node beneath `tree', and `tree', made writable by its owner.
-result<void> make_writable(const std::filesystem::path& tree);
+// Every node beneath `tree', and `tree', made one its owner may remove entries of:
+// each directory the owner's to change (POSIX), each read-only file's attribute
+// cleared (Windows); for `remove_tree'.
+result<void> make_removable(const std::filesystem::path& tree);
 
 // THE SYSTEM'S NOTICE OF CHANGE, for `watcher' (src/<os>/watch.cpp; none in an
 // ok image and on Emscripten, src/watch/none.cpp): when to look, not what

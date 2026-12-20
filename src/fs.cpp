@@ -639,7 +639,7 @@ result<void> remove_tree(const std::filesystem::path& tree) {
     if (!ec) return {};
     // Not by the condition: an image's C library reports a directory whose
     // entry it could not remove as not empty, a native one as denied.
-    if (auto made = sys::make_writable(tree); !made) return std::unexpected(made.error());
+    if (auto made = sys::make_removable(tree); !made) return std::unexpected(made.error());
     ec.clear();
     std::filesystem::remove_all(tree, ec);
     if (ec) return failed(ec);

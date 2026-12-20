@@ -90,18 +90,27 @@ owner owner_of(const std::filesystem::path& node) {
 
 bool writable(const std::filesystem::path&) { return true; }
 
-// Through the standard library, which sets the owner's write bit on POSIX and
-// clears the read-only attribute on Windows.
-result<void> make_writable(const std::filesystem::path& tree) {
+
+// Each read-only file's attribute cleared by kernel32, whatever C library the program
+// links: a C library on openkal changes no mode (0.4.18). A directory's read-only
+// attribute does not keep its entries from removal.
+result<void> make_removable(const std::filesystem::path& tree) {
+    constexpr okos_dword readOnly = 0x1, invalidAttributes = 0xFFFFFFFF;
     std::error_code ec;
-    std::filesystem::permissions(tree, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+    std::string failed;
+    auto clear = [&](const std::filesystem::path& node) {
+        const auto name = utf16_from_path(node);
+        const okos_dword a = GetFileAttributesW(name.c_str());
+        if (a == invalidAttributes || !(a & readOnly)) return;
+        if (!SetFileAttributesW(name.c_str(), a & ~readOnly) && failed.empty()) failed = generic_utf8(node);
+    };
+    clear(tree);
     for (std::filesystem::recursive_directory_iterator it(tree, std::filesystem::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec)) {
-        if (it->is_symlink(ec)) continue;   // a link's target is not this tree's
-        std::filesystem::permissions(it->path(), std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
-        if (ec) break;
-    }
-    if (ec) return std::unexpected(error{ errc::io, std::format("making {} writable: {}", generic_utf8(tree), ec.message()), ec.value() });
+         !ec && it != end; it.increment(ec))
+        if (!it->is_symlink(ec)) clear(it->path());
+    if (!failed.empty() || ec)
+        return std::unexpected(error{ errc::io, std::format("making {} removable: {}", generic_utf8(tree),
+            ec ? ec.message() : "the read-only attribute of " + failed + " stays") });
     return {};
 }
 

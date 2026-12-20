@@ -147,9 +147,9 @@ bool writable(const std::filesystem::path& node) {
 
 
 // openkal has no setter for writability (SPEC clause 11 item 6): the system's
-// own program makes the tree writable, `chmod -R u+w' on Linux and macOS and
+// own program makes the tree removable, `chmod -R u+w' on Linux and macOS and
 // `attrib -R /S /D' on Windows, each at its own path.
-result<void> make_writable(const std::filesystem::path& tree) {
+result<void> make_removable(const std::filesystem::path& tree) {
     const std::string doing = std::format("making {} writable", generic_utf8(tree));
     std::optional<process::bounded_output> r;
     if (host() == platform::windows) {
