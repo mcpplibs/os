@@ -235,7 +235,7 @@ listener::~listener() { close(); }
 result<connection> listener::accept() {
     if (!listener_) return std::unexpected(error{ errc::closed, "accepting on a closed listener" });
     const auto [c, rc] = kal::conn::accept(kal_listener{ listener_ });
-    if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, where_.empty() ? "accepting a connection" : "accepting a local connection"));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
     out.handles_ = handles_;
@@ -247,17 +247,25 @@ result<std::optional<connection>> listener::accept_for(std::chrono::milliseconds
     kal_conn c{};
     const int rc = kal_timeout_accept(kal_listener{ listener_ }, ns(t), &c);
     if (rc == kal_err_again) return std::optional<connection>{};
-    if (rc != kal_ok) return std::unexpected(from_kal(rc, "accepting a local connection"));
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, where_.empty() ? "accepting a connection" : "accepting a local connection"));
     connection out;
     out.conn_ = static_cast<std::uintptr_t>(c.h);
     out.handles_ = handles_;
     return std::optional<connection>{ std::move(out) };
 }
 
+listener listener::adopt(std::uintptr_t l, carrying what) {
+    listener out;
+    out.listener_ = l;
+    out.handles_ = what == carrying::handles;
+    return out;
+}
+
 void listener::close() {
     if (!listener_) return;
     kal::conn::close(kal_listener{ listener_ });
     listener_ = 0;
+    if (where_.empty()) return;  // adopted: no name of its own
     if (auto l = fs::locate(where_)) {
         kal_fs_remove(kal_dir{ static_cast<kal_uintptr>(l->directory) }, l->relative.data(), l->relative.size());
     }
