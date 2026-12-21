@@ -619,6 +619,9 @@ result<process> process::spawn(const spawn_options& o) {
             return fail_streams(error{ errc::not_supported, std::format(
                 "starting {}: this system holds no program to a memory ceiling", fs::generic_utf8(program)) });
     }
+    if (o.limit.memory && o.own_unit && (props & kal::process::job.bits) == 0)
+        return fail_streams(error{ errc::not_supported, std::format(
+            "starting {}: this system gives a program no unit to hold to a ceiling", fs::generic_utf8(program)) });
     if (o.limit.processor && how_limited(limit_kind::processor) == limited::none)
         return fail_streams(error{ errc::not_supported, std::format(
             "starting {}: this system cannot end a program past a processor time", fs::generic_utf8(program)) });
@@ -666,13 +669,13 @@ result<process> process::spawn(const spawn_options& o) {
     if (unit) { s->job = job; s->has_job = true; }
     if (o.limit.memory && unit)
         if (const int rc = kal_process_job_limit(s->job, kal::process::limit_memory, *o.limit.memory); rc != kal_ok) {
-            kal_process_job_terminate(s->job);
-            int status = 0, terminated = 0;
-            kal_process_wait(s->handle, &status, &terminated);
+            // Not left running unbounded: ended, waited for and let go.
+            process unbounded;
+            unbounded.state_ = std::move(s);
+            unbounded.kill();
+            (void)unbounded.wait();
             return std::unexpected(from_kal(rc, std::format("starting {}: placing its unit's memory ceiling", fs::generic_utf8(program))));
         }
-    if (o.limit.memory && o.own_unit && !unit)
-        return std::unexpected(error{ errc::not_supported, std::format("starting {}: this system gave it no unit to hold to a ceiling", fs::generic_utf8(program)) });
     if (o.limit.processor) {
         auto entry = std::make_shared<watched>();
         entry->handle = s->handle;
