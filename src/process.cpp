@@ -254,9 +254,18 @@ limited how_limited(limit_kind kind) noexcept {
         return limited::none;
     }
     if (kind == limit_kind::processor) {
-        // Supervised wherever a program's processor time is told and it can be ended: a system's programs.
-        const auto here = host();
-        return here == platform::linux || here == platform::macos || here == platform::windows ? limited::supervised : limited::none;
+        // Supervised wherever a program can be ended and its processor time is told: asked of this program once
+        // (which has run by now), since openkal states no property for it (an image may report none).
+        static const bool told = [] {
+            kal_process me{};
+            if (kal_process_self(&me) != kal_ok) return false;
+            kal_program_info info{};
+            info.self_size = sizeof info;
+            const int rc = kal_process_info(me, kal::process::info::all, &info);
+            kal::process::close(me);
+            return rc == kal_ok && info.cpu_ns > 0;
+        }();
+        return told && (props & kal::process::terminate.bits) != 0 ? limited::supervised : limited::none;
     }
     return limited::none;
 }
