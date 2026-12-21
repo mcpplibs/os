@@ -45,6 +45,33 @@ struct grant {
 // What a started program spends its machine's resources for (openkal 0.23).
 enum class resources { unstated, balanced, performance, economy };
 
+// WHAT A STARTED PROGRAM MAY USE (0.4.20): memory, held on its unit through
+// openkal's unit limit (0.20, clause 11 entry 43) --- the whole unit is ended
+// when it passes, as openkal ends it --- and processor time, its own user and
+// system time, which this module supervises: it reads the program's time every
+// 20 ms and ends the program (its unit, where it has one) once past the limit.
+// `exit_status::limit' says which limit ended a program.
+enum class limit_kind { none, memory, processor };
+struct limits {
+    // Bytes, as the unit's usage counts them (resident, footprint or committed:
+    // the environment's, as openkal states). Needs a unit: `own_unit' or a
+    // `declared_unit' (errc::invalid without one; a declared unit takes it as
+    // its ceiling).
+    std::optional<std::uint64_t> memory;
+    // The program's own processor time; the programs it starts are not counted.
+    std::optional<std::chrono::nanoseconds> processor;
+};
+// How this environment holds a kind of limit: by the system (`held'), by
+// observing and ending (`supervised'), or not at all (`none', and a start that
+// asks for it is errc::not_supported).
+enum class limited { none, supervised, held };
+limited how_limited(limit_kind kind) noexcept;
+// What a unit uses now: its programs and their memory, as openkal counts it.
+struct unit_usage {
+    std::uint32_t members = 0;
+    std::uint64_t memory = 0;
+};
+
 // A program identity, obtained from self/describe rather than inferred.
 struct program {
     std::uint64_t id = 0;
@@ -106,6 +133,11 @@ public:
     result<unit_state> retire(const program& continuation);
     // Ends every member outright, including this program when it is a member.
     void terminate();
+    // The unit's memory ceiling (0.4.20): every member is ended when the unit
+    // passes it; zero removes it. errc::not_supported where it cannot be held.
+    result<void> limit_memory(std::uint64_t bytes);
+    // What the unit uses now (0.4.20).
+    result<unit_usage> usage() const;
 private:
     friend class process;
     struct state;
@@ -161,6 +193,8 @@ struct spawn_options {
     // errc::not_supported where the system cannot hold it.
     bool confine = false;
     resources preference = resources::unstated;
+    // What the program may use, and is ended past (0.4.20).
+    limits limit;
     // Explicitly declared unit, mutually exclusive with own_unit. It must not
     // have begun retirement. end_unit/kill then end this entire unit, including
     // its owner if the owner is a member.
@@ -220,6 +254,8 @@ std::string command_line(std::span<const std::string> argv);
 struct exit_status {
     int  code = 0;
     bool by_environment = false;
+    // The limit that ended it (0.4.20): `none' where none did.
+    limit_kind limit = limit_kind::none;
     bool success() const noexcept { return !by_environment && code == 0; }
     // The number a POSIX shell reports for it (128 + signal when ended so).
     int shell_code() const noexcept { return by_environment ? 128 + (code & 0x7f) : code; }
