@@ -3,6 +3,9 @@
 // directory emptied and kept again: what was written comes back, what was not
 // does not, and nothing more is lost. Where the system keeps files (the
 // systems' own volumes), keeping changes nothing.
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
 import std;
 import mcpplibs.os;
 import mcpplibs.mtest;
@@ -17,6 +20,17 @@ std::string run_tag() {
     else return std::to_string(os::process::self()->id);
 }
 std::string text_of(const stdfs::path& file) { return os::fs::read(file).value_or("<absent>"); }
+// An asynchronous store (a page's OPFS) answers while the page runs: the test lets it run (a page's build suspends,
+// -sASYNCIFY) until `done` holds or five seconds pass. A synchronous store has answered already.
+template <class Done>
+bool settle(Done done) {
+    for (int waited = 0; waited < 500 && !done(); ++waited) {
+#ifdef __EMSCRIPTEN__
+        emscripten_sleep(10);
+#endif
+    }
+    return done();
+}
 }  // namespace
 
 UTest keep_test{"keep", [] {
@@ -33,7 +47,7 @@ UTest keep_test{"keep", [] {
     "what was written is there when the directory is kept again; what was not is not, and nothing more is lost"_test = [&] {
         auto first = os::fs::keep(dir, options);
         expect(fatal(first.has_value())) << (first ? "" : first.error().message());
-        expect(first->loaded()) << "a synchronous store, or the system's own, is loaded at once";
+        expect(settle([&] { return first->loaded(); })) << "loaded: at once on a synchronous store or the system's own";
         if (first->store_kind() == "disk") {
             // The system keeps the files: nothing is pending, a flush writes nothing.
             expect(os::fs::write(dir / "a.txt", "first").has_value());
@@ -48,7 +62,7 @@ UTest keep_test{"keep", [] {
         expect(os::fs::write(dir / "nested" / "deeper" / "b.txt", "second").has_value());
         expect(eq(first->pending(), std::size_t{ 2 })) << "two files changed";
         expect(first->flush().has_value());
-        expect(first->written() == 1 && told == std::vector<std::uint64_t>{ 1 }) << "written, and told";
+        expect(settle([&] { return first->written() == 1; }) && told == std::vector<std::uint64_t>{ 1 }) << "written, and told";
         expect(eq(first->pending(), std::size_t{ 0 }));
         expect(first->flush().has_value() && first->written() == 1) << "nothing changed: nothing written";
         expect(os::fs::write(dir / "c.txt", "never written").has_value());
@@ -58,12 +72,12 @@ UTest keep_test{"keep", [] {
 
         auto second = os::fs::keep(dir, options);
         expect(fatal(second.has_value()));
-        expect(second->loaded());
+        expect(settle([&] { return second->loaded(); }));
         expect(text_of(dir / "a.txt") == "first" && text_of(dir / "nested" / "deeper" / "b.txt") == "second") << "what was written came back";
         expect(!stdfs::exists(dir / "c.txt")) << "what was not, did not";
         expect(eq(second->pending(), std::size_t{ 0 })) << "what was loaded is what the store holds";
         stdfs::remove(dir / "a.txt");
-        expect(second->flush().has_value() && second->written() == 1) << "a removal is written";
+        expect(second->flush().has_value() && settle([&] { return second->written() == 1; })) << "a removal is written";
         second = std::unexpected(os::error{});
         stdfs::remove_all(dir);
 
@@ -72,15 +86,18 @@ UTest keep_test{"keep", [] {
         expect(os::fs::write(dir / "nested" / "deeper" / "b.txt", "mine").has_value());
         auto third = os::fs::keep(dir, options);
         expect(fatal(third.has_value()));
+        expect(settle([&] { return third->loaded(); }));
         expect(!stdfs::exists(dir / "a.txt")) << "the removal was kept";
         expect(text_of(dir / "nested" / "deeper" / "b.txt") == "mine");
         // Cleared, the store holds nothing.
         stdfs::remove_all(dir / "nested");
-        expect(third->flush().has_value());
+        expect(third->flush().has_value() && settle([&] { return third->written() == 1; }));
         third = std::unexpected(os::error{});
         stdfs::remove_all(dir);
         auto last = os::fs::keep(dir, options);
-        expect(last && stdfs::is_empty(dir)) << "an emptied store loads nothing";
+        expect(last && settle([&] { return last->loaded(); }) && stdfs::is_empty(dir)) << "an emptied store loads nothing";
+        if (last) expect(last->store_kind() == (os::is_emscripten ? last->store_kind() : std::string_view("disk")));
+        std::println("keep: the store was {}", last ? last->store_kind() : std::string_view("?"));
         stdfs::remove_all(dir);
     };
 }};

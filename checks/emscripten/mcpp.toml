@@ -15,3 +15,11 @@ os = { path = "../.." }
 # The tests are mtest's (tests/*.cpp of the package, each reached by an include).
 [dev-dependencies]
 mcpplibs.mtest = "0.5.2"
+
+# A page's build (`--profile wasm-browser`): the test suspends while the page
+# runs (a kept directory's OPFS store answers then), and reports its exit.
+# Run in headless Chromium by a page runner (mui's `omui-devtools browser`).
+[profile.wasm-browser]
+opt     = 1
+debug   = false
+ldflags = ["-sASYNCIFY=1", "-sASYNCIFY_STACK_SIZE=65536", "-sEXIT_RUNTIME=1"]

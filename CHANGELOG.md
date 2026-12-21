@@ -23,6 +23,17 @@
     0.28.6, openkal-macos 0.25.2, openkal-windows 0.24.3). openkal itself stays
     at 0.27.1 or later: an image's platform group may still name 0.27.1, so the
     new positions are used by value and claimed by no implementation there.
+- **A directory kept across runs** (`fs::keep`). Where a program's files are in
+  memory --- a page: Emscripten's file system --- what it writes in a kept
+  directory is written behind to a store that outlives it, and put back when
+  the directory is kept again on the next load. The store is a page's
+  origin-private file system (OPFS), or a host directory under node; each
+  changed file is written whole, each removal removed, one commit per
+  generation (`written()`, `on_written`), at once with `flush()`; what was not
+  yet written when the page ended is all that is lost. A system's own volume
+  keeps files already: there it is loaded at once and nothing is pending. A page
+  whose OPFS cannot be written from its own thread (Safari) is told
+  `not_supported`. (.agents/docs/2026-12-21-kept-directories-design.md)
 
 ## 0.4.20
 
