@@ -81,3 +81,16 @@ one under it runs to its end; a program that spins past a processor limit is
 ended with `limit_kind::processor` within a stated bound, and one under it ends
 as it ends; a memory limit without a unit is refused; `owned_unit::usage`
 counts a member's memory; `how_limited` agrees with what happens.
+
+## Since: the network and a unit's time (0.4.21)
+
+openkal 0.27.2 added the start flag and the unit's time this design waited for
+(clause 7.25). `spawn_options::no_network` passes `KAL_SPAWN_NO_NETWORK` where
+`KAL_PROCESS_PROP_NO_NETWORK` is claimed (Linux by a seccomp filter, macOS by
+the sandbox; Windows does not claim it) and is refused elsewhere.
+`unit_usage::processor` reads `kal_job_usage::cpu_ns` where
+`KAL_PROCESS_PROP_JOB_CPU` is claimed, and the processor supervisor reads the
+unit's time instead of the program's when the program runs in a unit there, so
+the programs it starts are counted. The supervision stays here rather than in
+openkal's `KAL_JOB_LIMIT_PROCESSOR` so that `wait` can tell a processor limit
+from a memory ceiling, which openkal reports with one status.
