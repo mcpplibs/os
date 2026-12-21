@@ -8,7 +8,7 @@ directory conventions, colour policy).
 
 ```toml
 [dependencies]
-mcpplibs.os = "0.4.19"
+mcpplibs.os = "0.4.20"
 ```
 
 ```cpp
@@ -31,7 +31,7 @@ int main() {
 | `error` | `errc` (openkal's closed set), `error`, `result<T>` |
 | `env` | variables, arguments, the program's image, lists of directories, PATH search |
 | `fs` | atomic and non-replacing writes, locks, links, stamps, owners, what a volume does, names in the host's rules, a `watcher` |
-| `process` | `spawn`, `run` with bounds, `exec`, pipes, units, declared units, bounded waits and reads, streams handed over |
+| `process` | `spawn`, `run` with bounds, `exec`, pipes, units, declared units, bounded waits and reads, streams handed over, limits on memory and processor time |
 | `interrupt` | a request to end, as a value and a `std::stop_token` |
 | `stdio` | the three streams as bytes, output to the error stream for a while, `capture`, `end` |
 | `text` | another program's text as UTF-8 |

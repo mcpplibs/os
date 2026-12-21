@@ -43,7 +43,70 @@ std::vector<std::string> environment_for(const spawn_options& o) {
     return out;
 }
 
-exit_status status_of(int status, int terminated) { return exit_status{ status, terminated != 0 }; }
+exit_status status_of(int status, int terminated) {
+    exit_status out{ status, terminated != 0 };
+    if (terminated == kal::process::terminated_limit) out.limit = limit_kind::memory;  // the unit's ceiling (openkal 0.20)
+    return out;
+}
+
+// PROCESSOR TIME, SUPERVISED (0.4.20). One thread for every program started
+// with a processor limit: every 20 ms it reads each one's time and ends the
+// program (its unit, where it has one) once past the limit. A program's entry
+// leaves before its handles close (`forget', from the process's destructor).
+struct watched {
+    kal_process   handle{};
+    kal_job       job{};
+    bool          has_job = false;
+    std::uint64_t limit_ns = 0;
+    std::atomic<bool> passed{ false };
+};
+class supervisor {
+public:
+    void watch(std::shared_ptr<watched> entry) {
+        std::lock_guard g(lock_);
+        list_.push_back(std::move(entry));
+        if (!thread_.joinable()) thread_ = std::thread([this] { run(); });
+    }
+    void forget(const watched* entry) {
+        std::lock_guard g(lock_);
+        std::erase_if(list_, [&](const std::shared_ptr<watched>& kept) { return kept.get() == entry; });
+    }
+    ~supervisor() {
+        {
+            std::lock_guard g(lock_);
+            stopping_ = true;
+        }
+        wake_.notify_all();
+        if (thread_.joinable()) thread_.join();
+    }
+
+private:
+    void run() {
+        std::unique_lock g(lock_);
+        while (!stopping_) {
+            wake_.wait_for(g, std::chrono::milliseconds(20));
+            for (const auto& entry : list_) {
+                if (entry->passed.load()) continue;
+                kal_program_info info{};
+                info.self_size = sizeof info;
+                if (kal_process_info(entry->handle, kal::process::info::all, &info) != kal_ok || info.ended != 0) continue;
+                if (info.cpu_ns < entry->limit_ns) continue;
+                entry->passed = true;
+                if (entry->has_job) kal_process_job_terminate(entry->job);
+                else kal_process_terminate(entry->handle);
+            }
+        }
+    }
+    std::mutex lock_;
+    std::condition_variable wake_;
+    std::vector<std::shared_ptr<watched>> list_;
+    std::thread thread_;
+    bool stopping_ = false;
+};
+supervisor& processor_supervisor() {
+    static supervisor one;
+    return one;
+}
 
 kal_u64 nanoseconds(std::chrono::milliseconds t) {
     const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t).count();
@@ -167,6 +230,45 @@ result<unit_state> owned_unit::retire(const program& continuation) {
     return unit_state_of(observed);
 }
 void owned_unit::terminate() { if (state_) kal_process_job_terminate(state_->job); }
+result<void> owned_unit::limit_memory(std::uint64_t bytes) {
+    if (!state_) return std::unexpected(error{ errc::invalid, "a ceiling on no unit" });
+    if (how_limited(limit_kind::memory) == limited::none)
+        return std::unexpected(error{ errc::not_supported, "this system holds no unit to a memory ceiling" });
+    if (const int rc = kal_process_job_limit(state_->job, kal::process::limit_memory, bytes); rc != kal_ok)
+        return std::unexpected(from_kal(rc, "placing a unit's memory ceiling"));
+    return {};
+}
+result<unit_usage> owned_unit::usage() const {
+    if (!state_) return std::unexpected(error{ errc::invalid, "the usage of no unit" });
+    kal_job_usage used{};
+    used.self_size = sizeof used;
+    if (const int rc = kal_process_job_usage(state_->job, &used); rc != kal_ok)
+        return std::unexpected(from_kal(rc, "asking what a unit uses"));
+    return unit_usage{ used.members, used.memory_bytes };
+}
+limited how_limited(limit_kind kind) noexcept {
+    const kal_uintptr props = kal::process::properties().bits;
+    if (kind == limit_kind::memory) {
+        if ((props & kal::process::job_limit_hard.bits) != 0) return limited::held;
+        if ((props & kal::process::job_limit_supervised.bits) != 0) return limited::supervised;
+        return limited::none;
+    }
+    if (kind == limit_kind::processor) {
+        // Supervised wherever a program can be ended and its processor time is told: asked of this program once
+        // (which has run by now), since openkal states no property for it (an image may report none).
+        static const bool told = [] {
+            kal_process me{};
+            if (kal_process_self(&me) != kal_ok) return false;
+            kal_program_info info{};
+            info.self_size = sizeof info;
+            const int rc = kal_process_info(me, kal::process::info::all, &info);
+            kal::process::close(me);
+            return rc == kal_ok && info.cpu_ns > 0;
+        }();
+        return told && (props & kal::process::terminate.bits) != 0 ? limited::supervised : limited::none;
+    }
+    return limited::none;
+}
 result<unit_observer> unit_observer::open(std::string_view reference) {
     kal_job job{};
     const int rc = kal_process_job_open(reference.data(),reference.size(),&job);
@@ -202,6 +304,12 @@ struct process::state {
     std::atomic<bool> bounded{ true };
     std::mutex  write_lock, wait_lock;
     std::atomic<int> enders{ 0 };   // calls that end the program, waiting for wait_lock
+    std::shared_ptr<watched> watch;  // its processor limit, supervised (0.4.20)
+    exit_status ended_as(int status, int terminated) const {
+        exit_status out = status_of(status, terminated);
+        if (watch && watch->passed.load()) out.limit = limit_kind::processor;
+        return out;
+    }
 };
 
 process::process() = default;
@@ -217,6 +325,7 @@ process& process::operator=(process&&) noexcept = default;
 
 process::~process() {
     if (!state_) return;
+    if (state_->watch) processor_supervisor().forget(state_->watch.get());
     close_input();
     if (!state_->ended) {
         if (state_->has_job) kal_process_job_terminate(state_->job);
@@ -500,6 +609,25 @@ result<process> process::spawn(const spawn_options& o) {
         if (s->declared->sealed)
             return fail_streams(error{errc::closed,"a retired process unit accepts no new program"});
     }
+    // WHAT IT MAY USE (0.4.20): a memory ceiling is a unit's, so it needs one; a
+    // limit this system cannot hold is refused, never ignored.
+    if (o.limit.memory) {
+        if (!o.own_unit && !o.declared_unit)
+            return fail_streams(error{ errc::invalid, std::format(
+                "starting {}: a memory limit is a unit's, and none was asked for (own_unit or declared_unit)", fs::generic_utf8(program)) });
+        if (how_limited(limit_kind::memory) == limited::none)
+            return fail_streams(error{ errc::not_supported, std::format(
+                "starting {}: this system holds no program to a memory ceiling", fs::generic_utf8(program)) });
+    }
+    if (o.limit.memory && o.own_unit && (props & kal::process::job.bits) == 0)
+        return fail_streams(error{ errc::not_supported, std::format(
+            "starting {}: this system gives a program no unit to hold to a ceiling", fs::generic_utf8(program)) });
+    if (o.limit.processor && how_limited(limit_kind::processor) == limited::none)
+        return fail_streams(error{ errc::not_supported, std::format(
+            "starting {}: this system cannot end a program past a processor time", fs::generic_utf8(program)) });
+    if (o.limit.memory && s->declared)
+        if (const int rc = kal_process_job_limit(s->declared->job, kal::process::limit_memory, *o.limit.memory); rc != kal_ok)
+            return fail_streams(from_kal(rc, std::format("starting {}: placing its unit's memory ceiling", fs::generic_utf8(program))));
     kal_job job{};
     const bool unit = o.own_unit && (props & kal::process::job.bits) != 0;
     if (unit) how.job = &job;
@@ -539,6 +667,25 @@ result<process> process::spawn(const spawn_options& o) {
     }
     if (rc != kal_ok) return fail_streams(from_kal(rc, std::format("starting {}", fs::generic_utf8(program))));
     if (unit) { s->job = job; s->has_job = true; }
+    if (o.limit.memory && unit)
+        if (const int rc = kal_process_job_limit(s->job, kal::process::limit_memory, *o.limit.memory); rc != kal_ok) {
+            // Not left running unbounded: ended, waited for and let go.
+            process unbounded;
+            unbounded.state_ = std::move(s);
+            unbounded.kill();
+            (void)unbounded.wait();
+            return std::unexpected(from_kal(rc, std::format("starting {}: placing its unit's memory ceiling", fs::generic_utf8(program))));
+        }
+    if (o.limit.processor) {
+        auto entry = std::make_shared<watched>();
+        entry->handle = s->handle;
+        entry->job = s->declared ? s->declared->job : s->job;
+        entry->has_job = s->declared || s->has_job;
+        const auto ns = o.limit.processor->count();
+        entry->limit_ns = ns < 0 ? 0 : static_cast<std::uint64_t>(ns);
+        s->watch = entry;
+        processor_supervisor().watch(std::move(entry));
+    }
     process p;
     p.state_ = std::move(s);
     return p;
@@ -595,7 +742,7 @@ result<exit_status> process::wait() {
             if (rc == kal_err_not_supported) rc = kal_process_wait(state_->handle, &status, &terminated);
             if (rc != kal_err_again) {
                 if (rc != kal_ok) return std::unexpected(from_kal(rc, "waiting for a program"));
-                state_->ended = status_of(status, terminated);
+                state_->ended = state_->ended_as(status, terminated);
                 return *state_->ended;
             }
         }
@@ -611,7 +758,7 @@ result<std::optional<exit_status>> process::wait_for(std::chrono::milliseconds t
     const int rc = kal_timeout_wait_process(state_->handle, nanoseconds(t), &status, &terminated);
     if (rc == kal_err_again) return std::optional<exit_status>{};
     if (rc != kal_ok) return std::unexpected(from_kal(rc, "waiting for a program"));
-    state_->ended = status_of(status, terminated);
+    state_->ended = state_->ended_as(status, terminated);
     return std::optional<exit_status>{ *state_->ended };
 }
 
@@ -646,6 +793,8 @@ void process::end_unit() {
 
 void process::detach() {
     if (!state_) return;
+    // A program let go is no longer supervised: its handle closes here.
+    if (state_->watch) processor_supervisor().forget(state_->watch.get());
     close_input();
     if (state_->output_open) kal::process::close_pipe(state_->output);
     if (state_->error_open) kal::process::close_pipe(state_->error);

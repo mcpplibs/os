@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.20
+
+- **What a started program may use: memory and processor time.**
+  `spawn_options::limit` (`process::limits`) holds a program to a memory ceiling
+  and a processor time; `exit_status::limit` says which ended it.
+  - Memory is a unit's: the ceiling is placed on the program's unit through
+    openkal's unit limit (0.20, clause 11 entry 43). When the unit passes it,
+    the whole unit is ended, and `wait` reports `limit_kind::memory`. A ceiling
+    without a unit (`own_unit` or `declared_unit`) is refused with
+    `errc::invalid`, never started unbounded.
+  - Processor time is the program's own, supervised here: one thread reads
+    each limited program's time every 20 ms and ends it (its unit, where it has
+    one) once past the limit.
+  - `owned_unit::limit_memory` and `owned_unit::usage` (its members and their
+    memory) act on a declared unit.
+  - `how_limited(kind)` says how this system holds each limit (`held`,
+    `supervised` or `none`), and a start that asks for one it cannot hold is
+    refused.
+  - Linux and macOS supervise the memory ceiling (openkal), Windows holds it (a
+    job object's), and all three supervise processor time. An image and the Web
+    hold neither.
+  - A program's network reach is not limited yet: that needs an openkal start
+    flag, and comes with one (.agents/docs/2026-12-21-process-limits-design.md).
+
 ## 0.4.19
 
 - **The resources a program is allowed, one definition in both forms.** On Linux

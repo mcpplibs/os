@@ -30,6 +30,24 @@ int run_errand(std::string_view errand) {
         (void)os::stdio::write_output("said");
         return 0;
     }
+    if (errand == "spin") {
+        // Processor time until something ends it, or ten seconds have passed.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        volatile std::uint64_t counter = 0;
+        while (std::chrono::steady_clock::now() < until) counter = counter + 1;
+        return 0;
+    }
+    if (errand == "hog") {
+        // Memory, 16 MiB a step and every page touched, up to 2 GiB, until something ends it.
+        std::vector<std::unique_ptr<char[]>> held;
+        for (int step = 0; step < 128; ++step) {
+            constexpr std::size_t size = 16u << 20;
+            held.push_back(std::make_unique<char[]>(size));
+            for (std::size_t at = 0; at < size; at += 4096) held.back()[at] = static_cast<char>(at);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        return 0;
+    }
     if (errand == "relay") {
         // A program whose own output is a protocol: what it starts writes to
         // its error output instead.
@@ -732,4 +750,60 @@ UTest process_ended_while_waited_test{"process_ended_while_waited", [] {
     waiter.join();
     expect(seen.has_value() && seen->by_environment) << "and the wait sees it ended";
     expect(lt(std::chrono::steady_clock::now() - asked, std::chrono::seconds(5)));
+}};
+
+UTest process_limits_test{"process_limits", [] {
+    auto copy = [](std::string errand) { return copy_of_self(std::move(errand)); };
+    "a program past its processor time is ended, and the status says so; one under it ends as it ends"_test = [&] {
+        if (os::process::how_limited(os::process::limit_kind::processor) == os::process::limited::none) {
+            auto o = copy("say");
+            o.limit.processor = std::chrono::milliseconds(100);
+            auto refused = os::process::process::spawn(o);
+            expect(!refused && refused.error().code == os::errc::not_supported) << "a limit this system cannot hold is refused";
+            return;
+        }
+        auto o = copy("spin");
+        o.out = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        o.limit.processor = std::chrono::milliseconds(300);
+        const auto started = std::chrono::steady_clock::now();
+        auto p = os::process::process::spawn(o);
+        expect(fatal(p.has_value())) << (p ? "" : p.error().message());
+        auto st = p->wait();
+        const auto took = std::chrono::steady_clock::now() - started;
+        expect(st && !st->success() && st->limit == os::process::limit_kind::processor) << "ended by its processor limit";
+        expect(took < std::chrono::seconds(5)) << "well before its ten seconds";
+        auto under = copy("say");
+        under.limit.processor = std::chrono::seconds(30);
+        auto r = os::process::run(under);
+        expect(r && r->out == "said" && r->status.success() && r->status.limit == os::process::limit_kind::none) << "a program under its limit ends as it ends";
+    };
+    "a unit past its memory ceiling is ended; a ceiling without a unit is refused; a unit says what it uses"_test = [&] {
+        auto without = copy("say");
+        without.limit.memory = 64u << 20;
+        auto refused = os::process::process::spawn(without);
+        expect(!refused && (refused.error().code == os::errc::invalid || refused.error().code == os::errc::not_supported)) << "a ceiling is a unit's";
+        if (os::process::how_limited(os::process::limit_kind::memory) == os::process::limited::none) return;
+        auto o = copy("hog");
+        o.out = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        o.own_unit = true;
+        o.limit.memory = 96u << 20;
+        auto p = os::process::process::spawn(o);
+        expect(fatal(p.has_value())) << (p ? "" : p.error().message());
+        auto st = p->wait();
+        expect(st && !st->success() && st->limit == os::process::limit_kind::memory) << "ended by its unit's ceiling";
+        auto unit = os::process::owned_unit::create();
+        if (!unit) return;
+        auto sleeper = copy("sleep");
+        sleeper.out = os::process::stdio::null;
+        sleeper.err = os::process::stdio::null;
+        sleeper.declared_unit = &*unit;
+        auto q = os::process::process::spawn(sleeper);
+        expect(fatal(q.has_value())) << (q ? "" : q.error().message());
+        auto used = unit->usage();
+        expect(used && used->members >= 1 && used->memory > 0) << "a declared unit's members and memory";
+        q->terminate();  // the program alone: the unit holds this test too
+        (void)q->wait();
+    };
 }};
