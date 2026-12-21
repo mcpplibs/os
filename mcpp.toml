@@ -50,7 +50,7 @@ sources = ["src/*.cppm", "src/*.cpp"]
 # has `openkal.process' and `openkal.task'. Emscripten has neither, and its
 # interrupt is src/emscripten/interrupt.cpp.
 [target.'cfg(not(os = "emscripten"))'.build]
-sources = ["src/kal/interrupt.cpp"]
+sources = ["src/kal/interrupt.cpp", "src/keep/none.cpp"]
 
 # The optional interfaces this package uses, each named on a system by
 # references the link must answer: the system's store of secrets (`keyring',

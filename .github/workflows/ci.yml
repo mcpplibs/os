@@ -516,7 +516,7 @@ jobs:
         run: |
           set -euo pipefail
           mcpp test --target wasm32-emscripten --profile '${{ matrix.profile }}' 2>&1 | tee tests.log
-          for name in platform_test fs_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test; do
+          for name in platform_test fs_test keep_test dirs_terminal_test linux_test library_test watch_test windows_test macos_test text_test keyring_test; do
             grep -q "^$name \.\.\. ok" tests.log || { echo "::error::$name did not run or did not pass"; exit 1; }
           done
       - name: The compile-time constants of Emscripten (R3)
