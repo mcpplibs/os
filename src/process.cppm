@@ -58,7 +58,10 @@ struct limits {
     // `declared_unit' (errc::invalid without one; a declared unit takes it as
     // its ceiling).
     std::optional<std::uint64_t> memory;
-    // The program's own processor time; the programs it starts are not counted.
+    // Processor time, user and system: the program's own; and where it runs in
+    // a unit (`own_unit', `declared_unit') and the system tells a unit's time
+    // (openkal 0.27.2, `unit_time()'), the unit's --- every program it started,
+    // those that ended included (0.4.21).
     std::optional<std::chrono::nanoseconds> processor;
 };
 // How this environment holds a kind of limit: by the system (`held'), by
@@ -70,7 +73,16 @@ limited how_limited(limit_kind kind) noexcept;
 struct unit_usage {
     std::uint32_t members = 0;
     std::uint64_t memory = 0;
+    // The processor time of every program the unit has held, those that ended
+    // included, where the system tells it (`unit_time()', openkal 0.27.2).
+    std::optional<std::chrono::nanoseconds> processor;
 };
+// Whether this system tells a unit's processor time (openkal 0.27.2,
+// KAL_PROCESS_PROP_JOB_CPU), so that a processor limit covers the programs a
+// unit's member starts (0.4.21).
+bool unit_time() noexcept;
+// Whether this system can start a program off the network (`no_network', 0.4.21).
+bool can_hold_off_network() noexcept;
 
 // A program identity, obtained from self/describe rather than inferred.
 struct program {
@@ -192,6 +204,13 @@ struct spawn_options {
     // The program is held to its grants by the system, not by openkal alone;
     // errc::not_supported where the system cannot hold it.
     bool confine = false;
+    // The program, and every program it starts, opens no network endpoint: no
+    // IPv4 or IPv6 socket, the loopback's included; a named connection
+    // (`channel'), a pipe and a file stay (0.4.21, openkal 0.27.2, clause 7.25).
+    // Held by the system from the program's first instruction (a filter of its
+    // calls on Linux, the sandbox on macOS); errc::not_supported where it
+    // cannot (`can_hold_off_network()').
+    bool no_network = false;
     resources preference = resources::unstated;
     // What the program may use, and is ended past (0.4.20).
     limits limit;

@@ -37,6 +37,23 @@ int run_errand(std::string_view errand) {
         while (std::chrono::steady_clock::now() < until) counter = counter + 1;
         return 0;
     }
+    if (errand == "listen") {
+        // Whether this program may listen at the loopback (0.4.21).
+        const auto at = os::net::endpoint::parse("127.0.0.1:0");
+        if (!at) return 3;
+        (void)os::stdio::write_output(os::net::listen(*at) ? "listened" : "refused");
+        return 0;
+    }
+    if (errand == "spin-below") {
+        // A program that uses no time itself while what it started spins (0.4.21).
+        auto o = copy_of_self("spin");
+        o.out = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        auto p = os::process::process::spawn(o);
+        if (!p) return 1;
+        (void)p->wait();
+        return 0;
+    }
     if (errand == "hog") {
         // Memory, 16 MiB a step and every page touched, up to 2 GiB, until something ends it.
         std::vector<std::unique_ptr<char[]>> held;
@@ -805,5 +822,49 @@ UTest process_limits_test{"process_limits", [] {
         expect(used && used->members >= 1 && used->memory > 0) << "a declared unit's members and memory";
         q->terminate();  // the program alone: the unit holds this test too
         (void)q->wait();
+    };
+    "where the system tells a unit's time, a processor limit covers what the program starts"_test = [&] {
+        if (!os::process::unit_time() || os::process::how_limited(os::process::limit_kind::processor) == os::process::limited::none) return;
+        auto o = copy("spin-below");
+        o.out = os::process::stdio::null;
+        o.err = os::process::stdio::null;
+        o.own_unit = true;
+        o.limit.processor = std::chrono::milliseconds(300);
+        const auto started = std::chrono::steady_clock::now();
+        auto p = os::process::process::spawn(o);
+        expect(fatal(p.has_value())) << (p ? "" : p.error().message());
+        auto st = p->wait();
+        const auto took = std::chrono::steady_clock::now() - started;
+        expect(st && !st->success() && st->limit == os::process::limit_kind::processor) << "ended for the time its child spent";
+        expect(took < std::chrono::seconds(5)) << "well before the child's ten seconds";
+        auto unit = os::process::owned_unit::create();
+        if (!unit) return;
+        auto spinner = copy("spin");
+        spinner.out = os::process::stdio::null;
+        spinner.err = os::process::stdio::null;
+        spinner.declared_unit = &*unit;
+        auto q = os::process::process::spawn(spinner);
+        expect(fatal(q.has_value())) << (q ? "" : q.error().message());
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        auto used = unit->usage();
+        expect(used && used->processor && *used->processor >= std::chrono::milliseconds(100)) << "a unit's time counts a member that spins";
+        q->terminate();
+        (void)q->wait();
+    };
+}};
+
+UTest process_network_test{"process_network", [] {
+    "a program held off the network cannot listen at the loopback; one not held can"_test = [] {
+        auto held = copy_of_self("listen");
+        held.no_network = true;
+        if (!os::process::can_hold_off_network()) {
+            auto refused = os::process::process::spawn(held);
+            expect(!refused && refused.error().code == os::errc::not_supported) << "refused where the system cannot hold it";
+            return;
+        }
+        auto off = os::process::run(held);
+        expect(off && off->out == "refused") << (off ? off->out : off.error().message());
+        auto open = os::process::run(copy_of_self("listen"));
+        expect(open && open->out == "listened") << (open ? open->out : open.error().message());
     };
 }};

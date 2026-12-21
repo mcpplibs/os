@@ -358,6 +358,64 @@ private:
     std::unique_ptr<state> s_;
 };
 
+// A DIRECTORY KEPT ACROSS RUNS (0.4.21): where a program's files are in memory
+// and gone when it ends (a page: Emscripten's file system), what it writes in a
+// kept directory is written behind to a store that outlives it, and what the
+// store holds is put back when the directory is kept again --- the next time
+// the page is loaded. Where the system keeps a directory's files already (every
+// system's own volume), keeping one changes nothing: it is loaded at once and
+// every write is already where it lasts.
+//
+// A store is named (`keep_options::store`, a program's own: "mstudio"); its
+// kind is the environment's: `opfs`, a page's origin-private file system;
+// `node`, a directory of the host under node (`MCPPLIBS_OS_KEEP`, else the host's
+// temporary directory); `disk`, the system's own. Writing is behind: a change
+// is written `behind` after it is seen (the page looks while it is idle), or
+// at once with `flush`; `written()` counts the writes that completed and
+// `on_written` tells each. What was not yet written when the page ended is not
+// kept, and nothing more is lost: each file is written whole, a removed file
+// removed. A file the program writes before the load completes is its, and
+// the store's copy does not replace it.
+struct keep_options {
+    std::string store;                                   // empty: the directory's own name
+    std::chrono::milliseconds behind{ 250 };
+};
+
+class kept {
+public:
+    kept(kept&&) noexcept;
+    kept& operator=(kept&&) noexcept;
+    kept(const kept&) = delete;
+    kept& operator=(const kept&) = delete;
+    ~kept();
+
+    const std::filesystem::path& directory() const noexcept;
+    // "disk", "opfs" or "node".
+    std::string_view store_kind() const noexcept;
+    // What the store held is in the directory (at once on a synchronous store).
+    bool loaded() const noexcept;
+    // The writes completed so far; the first is 1.
+    std::uint64_t written() const noexcept;
+    // The files changed or removed since the last write began, by looking now.
+    std::size_t pending() const;
+    // Writes what changed now. A synchronous store has written it when this
+    // returns; an asynchronous one tells it through `written()` and `on_written`.
+    result<void> flush();
+    // Told once the load completes (at once where it has), and each write.
+    void on_loaded(std::function<void(result<void>)> told);
+    void on_written(std::function<void(std::uint64_t written)> told);
+
+    struct state;
+
+private:
+    explicit kept(std::shared_ptr<state> s) noexcept;
+    std::shared_ptr<state> s_;
+    friend result<kept> keep(const std::filesystem::path& directory, const keep_options& options);
+};
+
+// Keeps `directory` (made if absent): loads what its store holds, then writes behind.
+result<kept> keep(const std::filesystem::path& directory, const keep_options& options = {});
+
 }  // namespace mcpplibs::os::fs
 
 // Each system's own (src/<os>/fs.cpp).
@@ -390,4 +448,22 @@ void notifier_unwatch(notifier& n, const std::string& node);
 // Whether a notice is there, or arrives within `wait'; those there are read.
 bool notifier_wait(notifier& n, std::chrono::milliseconds wait);
 std::optional<std::intptr_t> notifier_handle(const notifier& n) noexcept;
+
+// A KEPT DIRECTORY'S STORE (src/emscripten/keep.cpp; src/keep/none.cpp where
+// the system keeps files already). `keep_store_kind' is empty where none is
+// needed. Each call names the kept directory by `id'; an asynchronous store
+// answers through `keep_answer' (src/keep.cpp).
+std::string keep_store_kind();
+// 1 loaded, 0 loading (told later), -1 failed.
+int keep_load(std::uint32_t id, const std::string& store, const std::string& directory);
+void keep_put(std::uint32_t id, const std::string& store, const std::string& relative, std::span<const char> bytes);
+void keep_drop(std::uint32_t id, const std::string& store, const std::string& relative);
+// The puts and drops since the last commit are one write: 1 written, 0 writing
+// (told later), -1 failed.
+int keep_commit(std::uint32_t id, const std::string& store, std::uint64_t generation);
+// Looks for changes every `milliseconds' while idle (0: stops).
+void keep_schedule(std::uint32_t id, int milliseconds);
+// What an asynchronous store tells: 0 the load completed, 1 a write completed,
+// 2 time to look; `ok' false where it failed.
+void keep_answer(std::uint32_t id, int what, std::uint64_t generation, bool ok);
 }  // namespace mcpplibs::os::fs::sys

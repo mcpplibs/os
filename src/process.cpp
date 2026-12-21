@@ -49,6 +49,24 @@ exit_status status_of(int status, int terminated) {
     return out;
 }
 
+// OPENKAL 0.27.2 BY VALUE (clause 7.25, 0.4.21): an image's platform group may
+// still name openkal 0.27.1, whose headers have neither the names nor the
+// field, so the positions and the longer usage record are stated here. An
+// implementation of 0.27.1 claims neither property and fills the record's
+// first sixteen bytes, as its `self_size' rule says.
+constexpr kal_uintptr kNoNetworkProp = kal_uintptr{ 1 } << 20;   // KAL_PROCESS_PROP_NO_NETWORK
+constexpr kal_uintptr kJobCpuProp = kal_uintptr{ 1 } << 21;      // KAL_PROCESS_PROP_JOB_CPU
+constexpr kal_uintptr kNoNetworkFlag = kal_uintptr{ 1 } << 11;   // KAL_SPAWN_NO_NETWORK
+struct unit_record {   // kal_job_usage of 0.27.2
+    kal_u32 self_size = sizeof(unit_record), members = 0;
+    kal_u64 memory_bytes = 0, cpu_ns = 0;
+};
+static_assert(sizeof(unit_record) == 24);
+int unit_record_of(kal_job job, unit_record& out) {
+    out = unit_record{};
+    return kal_process_job_usage(job, reinterpret_cast<kal_job_usage*>(&out));
+}
+
 // PROCESSOR TIME, SUPERVISED (0.4.20). One thread for every program started
 // with a processor limit: every 20 ms it reads each one's time and ends the
 // program (its unit, where it has one) once past the limit. A program's entry
@@ -57,6 +75,7 @@ struct watched {
     kal_process   handle{};
     kal_job       job{};
     bool          has_job = false;
+    bool          whole_unit = false;   // the unit's time, not the program's (0.4.21)
     std::uint64_t limit_ns = 0;
     std::atomic<bool> passed{ false };
 };
@@ -90,7 +109,13 @@ private:
                 kal_program_info info{};
                 info.self_size = sizeof info;
                 if (kal_process_info(entry->handle, kal::process::info::all, &info) != kal_ok || info.ended != 0) continue;
-                if (info.cpu_ns < entry->limit_ns) continue;
+                std::uint64_t used = info.cpu_ns;
+                if (entry->whole_unit) {
+                    unit_record unit;
+                    if (unit_record_of(entry->job, unit) != kal_ok) continue;
+                    used = unit.cpu_ns;
+                }
+                if (used < entry->limit_ns) continue;
                 entry->passed = true;
                 if (entry->has_job) kal_process_job_terminate(entry->job);
                 else kal_process_terminate(entry->handle);
@@ -240,11 +265,18 @@ result<void> owned_unit::limit_memory(std::uint64_t bytes) {
 }
 result<unit_usage> owned_unit::usage() const {
     if (!state_) return std::unexpected(error{ errc::invalid, "the usage of no unit" });
-    kal_job_usage used{};
-    used.self_size = sizeof used;
-    if (const int rc = kal_process_job_usage(state_->job, &used); rc != kal_ok)
+    unit_record used;
+    if (const int rc = unit_record_of(state_->job, used); rc != kal_ok)
         return std::unexpected(from_kal(rc, "asking what a unit uses"));
-    return unit_usage{ used.members, used.memory_bytes };
+    unit_usage out{ used.members, used.memory_bytes, std::nullopt };
+    if (unit_time()) out.processor = std::chrono::nanoseconds(static_cast<std::int64_t>(used.cpu_ns));
+    return out;
+}
+bool unit_time() noexcept {
+    return (kal::process::properties().bits & kJobCpuProp) != 0;
+}
+bool can_hold_off_network() noexcept {
+    return (kal::process::properties().bits & kNoNetworkProp) != 0;
 }
 limited how_limited(limit_kind kind) noexcept {
     const kal_uintptr props = kal::process::properties().bits;
@@ -588,6 +620,9 @@ result<process> process::spawn(const spawn_options& o) {
     if (o.confine && (props & kal::process::confine.bits) == 0)
         return fail_streams(error{ errc::not_supported,
             std::format("starting {}: this system cannot hold a program to its grants", fs::generic_utf8(program)) });
+    if (o.no_network && (props & kNoNetworkProp) == 0)
+        return fail_streams(error{ errc::not_supported,
+            std::format("starting {}: this system cannot hold a program off the network", fs::generic_utf8(program)) });
     const kal_uintptr preference =
           o.preference == resources::balanced    ? kal::process::balanced_flag.bits
         : o.preference == resources::performance ? kal::process::performance_flag.bits
@@ -597,6 +632,7 @@ result<process> process::spawn(const spawn_options& o) {
                    (bind ? kal::process::bound_lifetime_flag.bits : kal_uintptr{ 0 })
                    | (o.one_string ? kal::process::one_string_flag.bits : kal_uintptr{ 0 })
                    | (o.confine ? kal::process::confine_flag.bits : kal_uintptr{ 0 })
+                   | (o.no_network ? kNoNetworkFlag : kal_uintptr{ 0 })
                    | (o.foreground ? detail::terminal().foreground_flag : kal_uintptr{ 0 })
                    | (o.no_terminal ? detail::terminal().no_terminal_flag : kal_uintptr{ 0 })
                    | preference | null_at };
@@ -681,6 +717,7 @@ result<process> process::spawn(const spawn_options& o) {
         entry->handle = s->handle;
         entry->job = s->declared ? s->declared->job : s->job;
         entry->has_job = s->declared || s->has_job;
+        entry->whole_unit = entry->has_job && unit_time();
         const auto ns = o.limit.processor->count();
         entry->limit_ns = ns < 0 ? 0 : static_cast<std::uint64_t>(ns);
         s->watch = entry;

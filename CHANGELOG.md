@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.4.21
+
+- **A started program off the network, and a unit's processor time** (openkal
+  0.27.2, clause 7.25).
+  - `spawn_options::no_network`: the program, and every program it starts, opens
+    no network endpoint --- no IPv4 or IPv6 socket, the loopback's included; a
+    named connection (`channel`), a pipe and a file stay. Held by the system from
+    the program's first instruction: a filter of its calls on Linux
+    (openkal-linux 0.28.6), the sandbox on macOS (openkal-macos 0.25.2). Windows
+    does not claim it, and a start that asks is refused with
+    `errc::not_supported`; `can_hold_off_network()` says so beforehand.
+  - `unit_usage::processor`: the processor time of every program a unit has
+    held, those that ended included, where the system tells it (`unit_time()`:
+    Linux, macOS, Windows).
+  - `limits::processor` now covers the whole unit where the program runs in one
+    and the system tells a unit's time: the programs it starts are counted, and
+    the unit is ended past the limit. Elsewhere it is the program's own time, as
+    in 0.4.20. Still supervised here every 20 ms (`wait` reports
+    `limit_kind::processor` either way).
+  - The manifest asks for the implementations that provide it (openkal-linux
+    0.28.6, openkal-macos 0.25.2, openkal-windows 0.24.3). openkal itself stays
+    at 0.27.1 or later: an image's platform group may still name 0.27.1, so the
+    new positions are used by value and claimed by no implementation there.
+- **A directory kept across runs** (`fs::keep`). Where a program's files are in
+  memory --- a page: Emscripten's file system --- what it writes in a kept
+  directory is written behind to a store that outlives it, and put back when
+  the directory is kept again on the next load. The store is a page's
+  origin-private file system (OPFS), or a host directory under node; each
+  changed file is written whole, each removal removed, one commit per
+  generation (`written()`, `on_written`), at once with `flush()`; what was not
+  yet written when the page ended is all that is lost. A system's own volume
+  keeps files already: there it is loaded at once and nothing is pending. A page
+  whose OPFS cannot be written from its own thread (Safari) is told
+  `not_supported`. (.agents/docs/2026-12-21-kept-directories-design.md)
+
 ## 0.4.20
 
 - **What a started program may use: memory and processor time.**
@@ -22,7 +57,8 @@
     job object's), and all three supervise processor time. An image and the Web
     hold neither.
   - A program's network reach is not limited yet: that needs an openkal start
-    flag, and comes with one (.agents/docs/2026-12-21-process-limits-design.md).
+    flag, and comes with one (.agents/docs/2026-12-21-process-limits-design.md;
+    done in 0.4.21).
 
 ## 0.4.19
 
