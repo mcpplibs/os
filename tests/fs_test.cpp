@@ -15,6 +15,30 @@ static std::string run_tag() {
     else return std::to_string(os::process::self()->id);
 }
 
+// 0.4.22: a file is named after the program's statics are destroyed, as a thread that
+// still runs then does. Initialized before every static of the library, this one is
+// destroyed after them; blocks of the freed sizes are written in between. The order is
+// stated by an attribute that Linux' linkers honour.
+struct after_the_statics {
+    std::vector<std::string> seen;
+    ~after_the_statics() {
+        if (seen.empty()) return;
+        std::vector<std::unique_ptr<std::string>> written;
+        for (std::size_t size = 16; size <= 1024; size += 8)
+            for (int i = 0; i < 8; ++i) written.push_back(std::make_unique<std::string>(size, 'x'));
+        if (os::fs::preopens() != seen) std::_Exit(9);
+    }
+};
+#if defined(__linux__)
+[[gnu::init_priority(101)]]
+#endif
+static after_the_statics g_after;
+
+UTest fs_after_exit{"fs.the supplied directories outlive the program's statics", [] {
+    if constexpr (os::is_linux) g_after.seen = os::fs::preopens();
+    expect(!os::fs::preopens().empty()) << "a directory is supplied";
+}};
+
 UTest fs_tests{"fs", [] {
     const auto dir = stdfs::temp_directory_path() / std::format("mcpplibs-os-fs-{}", run_tag());
     stdfs::remove_all(dir);

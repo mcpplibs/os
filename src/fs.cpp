@@ -17,23 +17,29 @@ struct supplied { kal_dir dir; std::string name; };
 // The supplied directories. Read once and read again when the count changes:
 // an environment may append one while the program runs (openkal 0.17, a volume
 // mounted since), and a position once given keeps its directory.
-std::mutex g_table_lock;
-std::vector<supplied> g_table;
+// Kept until the process has ended, never destroyed (0.4.22): a thread that
+// still runs while the program's statics are destroyed may name a file, and a
+// channel's listener does as it closes.
+struct supplied_table {
+    std::mutex lock;
+    std::vector<supplied> rows;
+};
 
 std::vector<supplied> table() {
-    std::lock_guard guard(g_table_lock);
+    static supplied_table& kept = *new supplied_table;
+    std::lock_guard guard(kept.lock);
     const kal_uintptr n = kal_fs_preopen_count();
-    for (kal_uintptr i = g_table.size(); i < n; ++i) {
+    for (kal_uintptr i = kept.rows.size(); i < n; ++i) {
         kal_dir d{};
         char name[1024];
         kal_uintptr len = 0;
         if (kal_fs_preopen(i, &d, name, sizeof name, &len) != kal_ok || len > sizeof name) {
-            g_table.push_back(supplied{ kal_dir{}, {} });
+            kept.rows.push_back(supplied{ kal_dir{}, {} });
             continue;
         }
-        g_table.push_back(supplied{ d, std::string(name, len) });
+        kept.rows.push_back(supplied{ d, std::string(name, len) });
     }
-    return g_table;
+    return kept.rows;
 }
 
 bool separator(char c) { return c == '/' || c == '\\'; }
@@ -809,8 +815,8 @@ behaviour measure_now(const std::filesystem::path& directory) {
 }
 
 behaviour measure(const std::filesystem::path& directory) {
-    static std::mutex guard;
-    static std::map<std::uint64_t, behaviour> known;
+    static std::mutex& guard = *new std::mutex;   // never destroyed, as the table above
+    static auto& known = *new std::map<std::uint64_t, behaviour>;
     const auto id = identity_of(directory);
     const std::uint64_t volume = id ? id->volume : 0;
     {

@@ -24,8 +24,10 @@ struct kept::state {
 
 namespace {
 
-std::mutex g_lock;
-std::map<std::uint32_t, std::weak_ptr<kept::state>> g_kept;
+// Never destroyed: a kept directory held by a static of the program lets go of
+// itself here after the statics of this unit are gone.
+std::mutex& g_lock = *new std::mutex;
+auto& g_kept = *new std::map<std::uint32_t, std::weak_ptr<kept::state>>;
 std::uint32_t g_next = 1;
 
 using listing = std::map<std::string, std::pair<std::uintmax_t, std::filesystem::file_time_type>>;

@@ -51,9 +51,10 @@ bool wait(std::optional<std::chrono::milliseconds> timeout) {
 
 // One waiter, blocked on the word itself until a request arrives, asks the
 // program's source to stop. It is left to run with the program: joined at exit
-// it would wait for a request that may never come.
+// it would wait for a request that may never come. The source is not destroyed:
+// a request may arrive while the program's statics are.
 std::stop_token token() {
-    static std::stop_source source;
+    static std::stop_source& source = *new std::stop_source;
     static const bool watching = [] {
         if (word() == nullptr) return false;
         std::thread([] {
