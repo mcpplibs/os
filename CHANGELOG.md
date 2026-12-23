@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.22
+
+- **What the library keeps for a program is kept until the process has ended.**
+  The table of supplied directories, the measured volumes, the kept directories
+  and the source of a request to end were destroyed with the program's statics.
+  A thread that still ran then read freed memory as it named a file, a channel's
+  listener that closed among them. None of the four is destroyed now.
+
 ## 0.4.21
 
 - **A started program off the network, and a unit's processor time** (openkal
