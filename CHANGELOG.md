@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.23
+
+- **The files of the libraries a program has loaded** (`library::loaded_files`).
+  A program that must know which C library or which graphics driver it runs with
+  read `/proc/self/maps`, which only Linux has and which names every mapped file.
+  The loader is asked instead: `dl_iterate_phdr` on Linux, dyld's list on macOS,
+  the process's modules on Windows. Each file is absolute with its links
+  resolved, in the loader's order, the program's own file left out; empty where
+  a program loads no library (a static program, an ok image, Emscripten).
+
 ## 0.4.22
 
 - **What the library keeps for a program is kept until the process has ended.**

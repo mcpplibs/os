@@ -13,6 +13,7 @@ UTest library_tests{"library", [] {
         // An ok image, or a program linked statically (aarch64 Linux's GCC links musl statically).
         auto none = os::library::open("anything");
         expect(!none && none.error().code == os::errc::not_supported) << "a static program loads no library, and says so";
+        expect(os::library::loaded_files().empty()) << "and has the file of none";
         return;
     }
     // A library every process of the system has, and a function of it.
@@ -30,6 +31,21 @@ UTest library_tests{"library", [] {
     auto present = os::library::loaded(system);
     expect(present.has_value() && present->symbol(function) != nullptr) << "a library in the process is found without loading it";
     expect(!os::library::loaded("libnothing-loaded-here.so.0").has_value()) << "and one that is not, is not";
+    // The files of what is loaded: the system library's among them, each absolute, the program's own left out.
+    const auto files = os::library::loaded_files();
+    const auto lower = [](std::string text) {
+        std::ranges::transform(text, text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
+        return text;
+    };
+    const std::string_view named = os::is_windows ? "kernel32" : os::is_macos ? "libsystem" : "libc";
+    expect(std::ranges::any_of(files, [&](const auto& file) { return lower(os::fs::utf8(file.filename())).starts_with(named); }))
+        << files.size() << "files, the system library's among them";
+    expect(std::ranges::all_of(files, [](const auto& file) { return file.is_absolute(); })) << "each absolute";
+    if (const auto self = os::env::image(); self) {
+        std::error_code error;
+        const auto own = std::filesystem::canonical(*self, error);
+        expect(error || !std::ranges::contains(files, own)) << "the program is no library of its own";
+    }
     expect(os::library::process_symbol(function) != nullptr) << "the program's symbols resolve as the loader resolves them";
     auto missing = os::library::open("libmcpplibs-os-no-such-library.so");
     expect(!missing && missing.error().code == os::errc::not_found && !missing.error().message().empty()) << "a missing library is an error";
