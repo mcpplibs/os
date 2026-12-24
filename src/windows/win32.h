@@ -92,6 +92,10 @@ inline okos_handle GetModuleHandleW(const okos_wchar* a0) {
     static const auto f = find<okos_handle (__stdcall*)(const okos_wchar*)>("GetModuleHandleW");
     return f(a0);
 }
+inline okos_dword GetModuleFileNameW(okos_handle a0, okos_wchar* a1, okos_dword a2) {
+    static const auto f = find<okos_dword (__stdcall*)(okos_handle, okos_wchar*, okos_dword)>("GetModuleFileNameW");
+    return f(a0, a1, a2);
+}
 inline okos_bool K32EnumProcessModules(okos_handle a0, okos_handle* a1, okos_dword a2, okos_dword* a3) {
     static const auto f = find<okos_bool (__stdcall*)(okos_handle, okos_handle*, okos_dword, okos_dword*)>("K32EnumProcessModules");
     return f(a0, a1, a2, a3);

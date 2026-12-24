@@ -25,6 +25,8 @@ result<handle> open(const std::filesystem::path&) {
 
 std::optional<handle> loaded(std::string_view) { return std::nullopt; }
 
+std::vector<std::filesystem::path> loaded_files() { return {}; }
+
 void* process_symbol(std::string_view) { return nullptr; }
 
 bool supported() noexcept { return false; }

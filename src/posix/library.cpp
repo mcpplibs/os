@@ -59,6 +59,52 @@ std::optional<handle> loaded(std::string_view name) {
     return handle(h, true);
 }
 
+namespace {
+
+// The loader's list is asked of the loader itself, found as any symbol: under a C
+// library on openkal the headers are not the system's, and a static program has
+// no list. Of Linux's `dl_phdr_info' the first two members, the same in every
+// C library; its size and the rest are not read.
+struct listed {
+    std::uintptr_t address;
+    const char*    name;
+};
+using each_listed = int (*)(const listed*, std::size_t, void*);
+
+std::vector<std::string> names_listed() {
+    std::vector<std::string> out;
+    if constexpr (is_macos) {
+        const auto count = reinterpret_cast<std::uint32_t (*)()>(process_symbol("_dyld_image_count"));
+        const auto name = reinterpret_cast<const char* (*)(std::uint32_t)>(process_symbol("_dyld_get_image_name"));
+        if (!count || !name) return out;
+        for (std::uint32_t i = 1; i < count(); ++i)  // the first is the program's
+            if (const char* one = name(i)) out.emplace_back(one);  // none: unloaded meanwhile
+    } else {
+        const auto iterate = reinterpret_cast<int (*)(each_listed, void*)>(process_symbol("dl_iterate_phdr"));
+        if (!iterate) return out;
+        iterate([](const listed* one, std::size_t, void* into) {
+            // (The program has no name, and what the kernel maps in is no file.)
+            if (one->name && std::string_view(one->name).contains('/')) static_cast<std::vector<std::string>*>(into)->emplace_back(one->name);
+            return 0;
+        }, &out);
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<std::filesystem::path> loaded_files() {
+    std::vector<std::filesystem::path> out;
+    if (!supported()) return out;
+    for (const std::string& name : names_listed()) {
+        std::filesystem::path file = fs::from_utf8(name);
+        std::error_code unresolved;
+        auto resolved = std::filesystem::canonical(file, unresolved);
+        out.push_back(!unresolved ? std::move(resolved) : file.is_absolute() ? std::move(file) : std::filesystem::absolute(file, unresolved));
+    }
+    return out;
+}
+
 void* process_symbol(std::string_view name) {
     const std::string n(name);
     return ::dlsym(RTLD_DEFAULT, n.c_str());

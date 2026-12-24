@@ -50,6 +50,14 @@ result<handle> open(const std::filesystem::path& file);
 // (`python3.dll', `libpython3.12.so.1.0'); nothing when it is not loaded.
 std::optional<handle> loaded(std::string_view name);
 
+// The files of the libraries in the process now, as the loader has them and in
+// its order, the program's own file left out: each absolute, its links resolved
+// where the file is there (macOS keeps its own libraries in one cache, and names
+// them by paths that hold no file). What a program asks that must know which
+// C library or which graphics driver it runs with. Empty where `supported' is
+// false (0.4.23).
+[[nodiscard]] std::vector<std::filesystem::path> loaded_files();
+
 // A symbol of the program as the loader resolves one: the executable, then
 // every library loaded into the process's global scope (on Windows, every
 // module of the process, in load order). Nothing when none defines it.
