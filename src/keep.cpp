@@ -16,8 +16,16 @@ struct kept::state {
     bool loaded = false, load_failed = false;
     std::uint64_t written = 0;      // completed writes
     std::uint64_t begun = 0;        // writes begun
-    // What the store holds, as last written or loaded: a file's size and time.
+    // What the store holds for sure, as last loaded or as a completed write left it: a file's size and time.
     std::map<std::string, std::pair<std::uintmax_t, std::filesystem::file_time_type>> stored;
+    // What it holds once the writes begun have completed; and each of those writes: what it leaves, and the files it
+    // changes. A write that failed is taken back out of what follows it, so its files are found changed again.
+    std::map<std::string, std::pair<std::uintmax_t, std::filesystem::file_time_type>> asked;
+    struct write {
+        std::map<std::string, std::pair<std::uintmax_t, std::filesystem::file_time_type>> leaves;
+        std::vector<std::string> changes;
+    };
+    std::map<std::uint64_t, write> under_way;
     std::function<void(result<void>)> loaded_told;
     std::function<void(std::uint64_t)> written_told;
 };
@@ -54,10 +62,45 @@ std::shared_ptr<kept::state> find(std::uint32_t id) {
     return at == g_kept.end() ? nullptr : at->second.lock();
 }
 
+// The files that are not in a store as they are now.
+std::size_t differing(const listing& now, const listing& held) {
+    std::size_t count = 0;
+    for (const auto& [name, stamp] : now) {
+        const auto was = held.find(name);
+        if (was == held.end() || was->second != stamp) ++count;
+    }
+    for (const auto& [name, stamp] : held)
+        if (!now.contains(name)) ++count;
+    return count;
+}
+
+void not_written(const std::shared_ptr<kept::state>& s, std::uint64_t generation) {
+    std::lock_guard g(g_lock);
+    const auto failed = s->under_way.find(generation);
+    if (failed == s->under_way.end()) return;
+    // A listing that has a file as the failed write was to leave it has it from that write.
+    const auto taken_back = [&](listing& later, const std::string& name) {
+        const auto meant = failed->second.leaves.find(name), has = later.find(name), sure = s->stored.find(name);
+        const bool from_it = meant == failed->second.leaves.end() ? has == later.end() : has != later.end() && has->second == meant->second;
+        if (!from_it) return;
+        if (sure != s->stored.end()) later[name] = sure->second;
+        else if (has != later.end()) later.erase(has);
+    };
+    for (const std::string& name : failed->second.changes) {
+        for (auto later = std::next(failed); later != s->under_way.end(); ++later) taken_back(later->second.leaves, name);
+        taken_back(s->asked, name);
+    }
+    s->under_way.erase(failed);
+}
+
 void told_written(const std::shared_ptr<kept::state>& s, std::uint64_t generation) {
     std::function<void(std::uint64_t)> told;
     {
         std::lock_guard g(g_lock);
+        if (const auto done = s->under_way.find(generation); done != s->under_way.end()) {
+            s->stored = std::move(done->second.leaves);
+            s->under_way.erase(done);
+        }
         if (generation > s->written) s->written = generation;
         told = s->written_told;
     }
@@ -71,7 +114,7 @@ void told_loaded(const std::shared_ptr<kept::state>& s, bool ok) {
         s->loaded = ok;
         s->load_failed = !ok;
         // What the load put there is what the store holds.
-        if (ok) s->stored = look(s->directory);
+        if (ok) s->stored = s->asked = look(s->directory);
         told = s->loaded_told;
     }
     if (told) told(ok ? result<void>{} : result<void>(std::unexpected(error{ errc::io, "loading a kept directory from its store" })));
@@ -88,14 +131,17 @@ result<void> write_changes(const std::shared_ptr<kept::state>& s) {
         std::lock_guard g(g_lock);
         if (!s->loaded) return {};   // what the store holds is not yet known
         for (const auto& [name, stamp] : now) {
-            const auto was = s->stored.find(name);
-            if (was == s->stored.end() || was->second != stamp) put.push_back(name);
+            const auto was = s->asked.find(name);
+            if (was == s->asked.end() || was->second != stamp) put.push_back(name);
         }
-        for (const auto& [name, stamp] : s->stored)
+        for (const auto& [name, stamp] : s->asked)
             if (!now.contains(name)) dropped.push_back(name);
         if (put.empty() && dropped.empty()) return {};
         generation = ++s->begun;
-        s->stored = std::move(now);
+        kept::state::write begun{ .leaves = now, .changes = put };
+        begun.changes.insert(begun.changes.end(), dropped.begin(), dropped.end());
+        s->under_way.emplace(generation, std::move(begun));
+        s->asked = std::move(now);
     }
     for (const auto& name : put) {
         std::ifstream in(s->directory / std::filesystem::path(name), std::ios::binary);
@@ -104,7 +150,10 @@ result<void> write_changes(const std::shared_ptr<kept::state>& s) {
     }
     for (const auto& name : dropped) sys::keep_drop(s->id, s->store, name);
     const int committed = sys::keep_commit(s->id, s->store, generation);
-    if (committed < 0) return std::unexpected(error{ errc::io, std::format("writing {} to its store", s->directory.generic_string()) });
+    if (committed < 0) {
+        not_written(s, generation);
+        return std::unexpected(error{ errc::io, std::format("writing {} to its store", s->directory.generic_string()) });
+    }
     if (committed > 0) told_written(s, generation);
     return {};
 }
@@ -118,6 +167,7 @@ void keep_answer(std::uint32_t id, int what, std::uint64_t generation, bool ok) 
     if (what == 0) told_loaded(s, ok);
     else if (what == 1) {
         if (ok) told_written(s, generation);
+        else not_written(s, generation);
     } else if (what == 2) {
         (void)write_changes(s);
     }
@@ -150,14 +200,7 @@ std::size_t kept::pending() const {
     if (s_->kind.empty()) return 0;
     const listing now = look(s_->directory);
     std::lock_guard g(g_lock);
-    std::size_t count = 0;
-    for (const auto& [name, stamp] : now) {
-        const auto was = s_->stored.find(name);
-        if (was == s_->stored.end() || was->second != stamp) ++count;
-    }
-    for (const auto& [name, stamp] : s_->stored)
-        if (!now.contains(name)) ++count;
-    return count;
+    return differing(now, s_->stored);
 }
 result<void> kept::flush() {
     {

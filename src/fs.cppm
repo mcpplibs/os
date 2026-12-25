@@ -396,7 +396,10 @@ public:
     bool loaded() const noexcept;
     // The writes completed so far; the first is 1.
     std::uint64_t written() const noexcept;
-    // The files changed or removed since the last write began, by looking now.
+    // The files the store does not hold as they are now, by looking: changed or
+    // removed, their write not completed (0.4.24: one begun counts until it has;
+    // one that failed counts, and is written again). 0: a page closed now loses
+    // nothing.
     std::size_t pending() const;
     // Writes what changed now. A synchronous store has written it when this
     // returns; an asynchronous one tells it through `written()` and `on_written`.
