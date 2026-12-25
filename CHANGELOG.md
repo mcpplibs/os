@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.24
+
+- **A kept directory's file is pending until its write has completed.**
+  `fs::kept::pending` counted a file as held from the moment its write began, so
+  a page closed on `pending() == 0` could lose it: a page's store
+  (origin-private file system) completes a write later, seconds later on a busy
+  machine. It counts until the store has it now.
+- **A write that failed is made again.** A file whose write the store refused
+  (its quota, a store that went away) was held as written until its next change.
+  It stays pending, and the next look writes it.
+
 ## 0.4.23
 
 - **The files of the libraries a program has loaded** (`library::loaded_files`).

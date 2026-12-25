@@ -18,7 +18,7 @@ mcpplibs.mtest = "0.5.2"
 
 # A page's build (`--profile wasm-browser`): the test suspends while the page
 # runs (a kept directory's OPFS store answers then), and reports its exit.
-# Run in headless Chromium by a page runner (mui's `omui-devtools browser`).
+# Run in headless Chromium by a page runner.
 [profile.wasm-browser]
 opt     = 1
 debug   = false

@@ -62,9 +62,25 @@ UTest keep_test{"keep", [] {
         expect(os::fs::write(dir / "nested" / "deeper" / "b.txt", "second").has_value());
         expect(eq(first->pending(), std::size_t{ 2 })) << "two files changed";
         expect(first->flush().has_value());
+        // A store that answers later has nothing yet: both count until it has them.
+        if (first->written() == 0) expect(eq(first->pending(), std::size_t{ 2 })) << "begun is not written";
         expect(settle([&] { return first->written() == 1; }) && told == std::vector<std::uint64_t>{ 1 }) << "written, and told";
         expect(eq(first->pending(), std::size_t{ 0 }));
         expect(first->flush().has_value() && first->written() == 1) << "nothing changed: nothing written";
+#ifdef __EMSCRIPTEN__
+        // A write the store refuses: its files stay pending, and are written once it takes them again.
+        if (first->store_kind() == "node") {
+            EM_ASM({ const fs = process.getBuiltinModule ? process.getBuiltinModule('fs') : require('fs'); globalThis.keepWrites = fs.writeFileSync; fs.writeFileSync = () => { throw new Error('full'); }; });
+            expect(os::fs::write(dir / "d.txt", "refused at first").has_value());
+            stdfs::remove(dir / "a.txt");
+            expect(!first->flush().has_value() && first->written() == 1);
+            expect(eq(first->pending(), std::size_t{ 2 })) << "neither the file nor the removal is held as written";
+            EM_ASM({ const fs = process.getBuiltinModule ? process.getBuiltinModule('fs') : require('fs'); fs.writeFileSync = globalThis.keepWrites; });
+            expect(first->flush().has_value() && first->pending() == 0u) << "written with nothing changed since";
+            stdfs::remove(dir / "d.txt");
+            expect(os::fs::write(dir / "a.txt", "first").has_value() && first->flush().has_value());
+        }
+#endif
         expect(os::fs::write(dir / "c.txt", "never written").has_value());
         // The page ends before the write behind runs: c.txt is not kept.
         first = std::unexpected(os::error{});
