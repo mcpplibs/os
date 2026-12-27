@@ -426,6 +426,12 @@ namespace mcpplibs::os::fs::sys {
 result<void> sync(const std::filesystem::path& node);
 // Of a file, by openkal: what `sync' is of one in an image.
 result<void> flush(const std::filesystem::path& file);
+// Of a directory, in an image: false where the loader, the system or the user's rights leave
+// it to be done otherwise. `commit' is openkal's operation, which answers `otherwise' where the
+// loader is older than it (src/openkal/names.cpp).
+result<bool> flush_names(const std::filesystem::path& directory, int (*commit)(std::uintptr_t, int otherwise));
+int commit_names(std::uintptr_t directory, int otherwise);
+result<void> flush_by_a_file(const std::filesystem::path& directory);
 // 0, or the system's condition; `exchange_unsupported' says the volume declined.
 int exchange(const std::filesystem::path& a, const std::filesystem::path& b);
 bool exchange_unsupported(int condition);

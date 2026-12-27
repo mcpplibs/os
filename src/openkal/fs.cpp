@@ -123,23 +123,23 @@ owner windows_owner(const std::filesystem::path& node) {
 
 }  // namespace
 
-// openkal flushes a stream, which is a file's, and has nothing that flushes a
-// directory: until 0.4.26 this answered success and did nothing, and a name that
-// was given by a rename was lost with the power (measured on ext4: the file was
-// whole beneath its scratch name, and its own name led to the one before it).
-// A directory is made durable by a file that is made in it, flushed and removed:
-// a volume with one log for all that changes on it (ext4, XFS, APFS) writes that
-// log up to there. One that keeps a log for each file (btrfs) need not, until
-// openkal can be asked for the directory itself. Windows flushes nothing of a
-// directory, there as natively.
+// A name is the directory's: until 0.4.26 this answered success and did nothing,
+// and a name that was given by a rename was lost with the power (measured on ext4:
+// the file was whole beneath its scratch name, and its own name led to the one
+// before it). openkal is asked for the directory since its 0.27.6. A loader that
+// is older, and a user who may write a directory and not read it, are served by a
+// file that is made in it, removed, and flushed while it is open: a volume with one
+// log for all that changes on it writes that log up to there, which is its matter
+// and no promise. Flushed before it was removed, one was left by every cut.
+// Windows flushes nothing of a directory, there as natively.
 result<void> sync(const std::filesystem::path& node) {
     std::error_code ec;
     if (std::filesystem::is_directory(node, ec)) {
         if (host() == platform::windows) return {};
-        const auto mark = node / std::format(".sync-{:016x}", (std::uint64_t{ std::random_device{}() } << 32) | std::random_device{}());
-        const auto made = publish(mark, "");
-        std::filesystem::remove(mark, ec);
-        return made ? result<void>{} : std::unexpected(made.error());
+        const auto asked = flush_names(node, commit_names);
+        if (!asked) return std::unexpected(asked.error());
+        if (*asked) return {};
+        return flush_by_a_file(node);
     }
     return flush(node);
 }

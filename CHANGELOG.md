@@ -7,11 +7,12 @@
   flushes what it writes and then renames it, so after a loss of power the file
   could be whole beneath its scratch name while its own name led to the one
   before it, though `sync` of the directory had succeeded: 15 of 15 cuts in a
-  machine with an ext4, and none of 15 now. openkal flushes a file and has
-  nothing that flushes a directory, so a directory is made durable by a file
-  made in it, flushed and removed. That is enough on a volume with one log for
-  all that changes (ext4, XFS, APFS), and is not promised on one with a log for
-  each file (btrfs). A native program is as it was.
+  machine with an ext4, and none of 15 now. A directory is asked for by
+  openkal's `kal_fs_flush_dir` (0.27.6), imported weakly: the image runs on a
+  loader that is older, and there a file is made in the directory, removed and
+  flushed, which brings the names with it on a volume with one log for all that
+  changes (measured on ext4) and is promised by none. A native program is as it
+  was.
 
 ## 0.4.25
 
