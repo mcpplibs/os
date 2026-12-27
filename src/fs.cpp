@@ -693,11 +693,14 @@ result<void> copy_tree(const std::filesystem::path& from, const std::filesystem:
         if (sfs::is_symlink(st) && !options.follow_links) {
             auto target = read_link(it->path());
             if (!target) return std::unexpected(target.error());
-            if (sfs::exists(sfs::symlink_status(dest, ec))) {
+            // "Nothing there" is an answer to these two, and not the walk's failure: a link that reaches nothing is
+            // copied as the others are. What it reaches decides only the kind of link Windows makes.
+            std::error_code asked;
+            if (sfs::exists(sfs::symlink_status(dest, asked))) {
                 if (!options.replace) return std::unexpected(error{ errc::exists, std::format("copying {}", generic_utf8(dest)) });
                 sfs::remove(dest, ec);
             }
-            if (auto made = create_link(from_utf8(*target), dest, sfs::is_directory(it->path(), ec)); !made)
+            if (auto made = create_link(from_utf8(*target), dest, sfs::is_directory(it->path(), asked)); !made)
                 return std::unexpected(made.error());
         } else if (it->is_directory(ec)) {
             sfs::create_directories(dest, ec);
