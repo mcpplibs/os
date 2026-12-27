@@ -332,13 +332,19 @@ UTest fs_copy_tests{"fs copies", [] {
     }
 
     expect(os::fs::write(dir / "src" / "sub" / "deep", "deep").has_value()) << "a nested file is written";
-    if (caps && caps->make_links) (void)os::fs::create_link("program", dir / "src" / "alias", false);
+    if (caps && caps->make_links) {
+        (void)os::fs::create_link("program", dir / "src" / "alias", false);
+        (void)os::fs::create_link("nowhere", dir / "src" / "reaches-nothing", false);
+    }
     expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied";
     expect(os::fs::read(dir / "tree" / "sub" / "deep").value_or("") == "deep") << "with its nested files";
     if (records) expect(starts(dir / "tree" / "program")) << "and its programs may be started";
     if (stdfs::is_symlink(dir / "src" / "alias", ec))
         expect(stdfs::is_symlink(dir / "tree" / "alias", ec) && os::fs::read_link(dir / "tree" / "alias").value_or("") == "program")
             << "and its links are made again";
+    if (stdfs::is_symlink(dir / "src" / "reaches-nothing", ec))
+        expect(os::fs::read_link(dir / "tree" / "reaches-nothing").value_or("") == "nowhere")
+            << "one that reaches nothing among them";
     expect(os::fs::copy_tree(dir / "src", dir / "tree").has_value()) << "a tree is copied again over its copy";
     {
         const auto kept = os::fs::copy_tree(dir / "src", dir / "tree", { .replace = false });

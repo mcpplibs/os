@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.25
+
+- **A tree that holds a link to nothing is copied.** `fs::copy_tree` asked what a
+  link reaches, to make the right kind of link on Windows, and took "nothing" for
+  the failure of the copy: the tree was copied up to that link and the call
+  answered `io`. The link is made again as it is. Toolchains hold such links (a
+  loader's path on the system they are made for).
+
 ## 0.4.24
 
 - **A kept directory's file is pending until its write has completed.**
