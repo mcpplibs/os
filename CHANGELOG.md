@@ -11,7 +11,7 @@
   openkal's `kal_fs_flush_dir` (0.27.6), imported weakly: the image runs on a
   loader that is older, and there a file is made in the directory, removed and
   flushed, which brings the names with it on a volume with one log for all that
-  changes (measured on ext4) and is promised by none. A native program is as it
+  changes (ext4, XFS and btrfs, and not F2FS) and is promised by none. A native program is as it
   was.
 
 ## 0.4.25
