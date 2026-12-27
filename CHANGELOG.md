@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.26
+
+- **In an ok image `fs::sync` makes durable what it is asked to.** It answered
+  success there and did nothing, for a file and for a directory. `write_atomic`
+  flushes what it writes and then renames it, so after a loss of power the file
+  could be whole beneath its scratch name while its own name led to the one
+  before it, though `sync` of the directory had succeeded: 15 of 15 cuts in a
+  machine with an ext4, and none of 15 now. openkal flushes a file and has
+  nothing that flushes a directory, so a directory is made durable by a file
+  made in it, flushed and removed. That is enough on a volume with one log for
+  all that changes (ext4, XFS, APFS), and is not promised on one with a log for
+  each file (btrfs). A native program is as it was.
+
 ## 0.4.25
 
 - **A tree that holds a link to nothing is copied.** `fs::copy_tree` asked what a

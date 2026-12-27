@@ -424,6 +424,8 @@ result<kept> keep(const std::filesystem::path& directory, const keep_options& op
 // Each system's own (src/<os>/fs.cpp).
 namespace mcpplibs::os::fs::sys {
 result<void> sync(const std::filesystem::path& node);
+// Of a file, by openkal: what `sync' is of one in an image.
+result<void> flush(const std::filesystem::path& file);
 // 0, or the system's condition; `exchange_unsupported' says the volume declined.
 int exchange(const std::filesystem::path& a, const std::filesystem::path& b);
 bool exchange_unsupported(int condition);

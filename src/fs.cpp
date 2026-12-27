@@ -365,6 +365,21 @@ result<void> write_atomic(const std::filesystem::path& file, std::string_view by
     return {};
 }
 
+namespace sys {
+result<void> flush(const std::filesystem::path& file) {
+    const std::string doing = std::format("making {} durable", generic_utf8(file));
+    auto l = where(file, doing);
+    if (!l) return std::unexpected(l.error());
+    opened_file f;
+    // Windows flushes through a handle that may write, and the others through any.
+    int rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), kal::fs::open::write.bits, &f.f);
+    if (rc != kal_ok) rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), kal::fs::open::read.bits, &f.f);
+    if (rc == kal_ok) rc = kal_stream_flush(kal::fs::stream_of(f.f));
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    return {};
+}
+}  // namespace sys
+
 result<published> publish(const std::filesystem::path& file, std::string_view bytes) {
     const std::string doing = std::format("publishing {}", generic_utf8(file));
     auto l = where(file, "publishing");

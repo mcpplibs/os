@@ -207,6 +207,8 @@ UTest fs_tests{"fs", [] {
         expect(os::fs::append(dir / "log", "a").has_value() && os::fs::append(dir / "log", "b").has_value()
                   && os::fs::read(dir / "log").value_or("") == "ab") << "appends land whole at the end, the file created by the first";
         expect(os::fs::sync(dir / "log").has_value() && os::fs::sync(dir).has_value()) << "a file and a directory are made durable";
+        expect(std::ranges::distance(stdfs::directory_iterator{dir}) == 1) << "and nothing of it is left there";
+        expect(!os::fs::sync(dir / "never").has_value()) << "what is not there is not made durable";
         const auto b = os::fs::measure(dir);
         expect(b.measured) << "a writable directory's volume is measured";
         // The kind of a volume is the system's to name; an image is not told it.

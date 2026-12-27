@@ -123,7 +123,26 @@ owner windows_owner(const std::filesystem::path& node) {
 
 }  // namespace
 
-result<void> sync(const std::filesystem::path&) { return {}; }
+// openkal flushes a stream, which is a file's, and has nothing that flushes a
+// directory: until 0.4.26 this answered success and did nothing, and a name that
+// was given by a rename was lost with the power (measured on ext4: the file was
+// whole beneath its scratch name, and its own name led to the one before it).
+// A directory is made durable by a file that is made in it, flushed and removed:
+// a volume with one log for all that changes on it (ext4, XFS, APFS) writes that
+// log up to there. One that keeps a log for each file (btrfs) need not, until
+// openkal can be asked for the directory itself. Windows flushes nothing of a
+// directory, there as natively.
+result<void> sync(const std::filesystem::path& node) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(node, ec)) {
+        if (host() == platform::windows) return {};
+        const auto mark = node / std::format(".sync-{:016x}", (std::uint64_t{ std::random_device{}() } << 32) | std::random_device{}());
+        const auto made = publish(mark, "");
+        std::filesystem::remove(mark, ec);
+        return made ? result<void>{} : std::unexpected(made.error());
+    }
+    return flush(node);
+}
 int exchange(const std::filesystem::path&, const std::filesystem::path&) { return -1; }
 bool exchange_unsupported(int c) { return c == -1; }
 std::string volume_type(const std::filesystem::path&) { return {}; }
