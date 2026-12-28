@@ -46,6 +46,9 @@ UTest fs_tests{"fs", [] {
 
     const auto l = os::fs::locate(dir);
     expect(l.has_value()) << "the scratch directory lies beneath a supplied directory";
+    // 0.4.26: `C:/' is a root and `C:' a name in the working directory.
+    if (const auto root = os::fs::locate(dir.root_path()))
+        expect(eq(root->relative, std::string("."))) << "a root is the directory supplied for it, in " << root->preopen;
 
     const auto file = dir / "a.txt";
     expect(os::fs::write(file, "one").has_value()) << "a file is written";

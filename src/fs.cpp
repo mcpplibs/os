@@ -44,8 +44,13 @@ std::vector<supplied> table() {
 
 bool separator(char c) { return c == '/' || c == '\\'; }
 
-std::string slashed(std::string s) {
+std::string forward(std::string s) {
     for (auto& c : s) if (c == '\\') c = '/';
+    return s;
+}
+
+std::string slashed(std::string s) {
+    s = forward(std::move(s));
     while (s.size() > 1 && s.back() == '/' && !(s.size() == 2 && s[0] == '/')) s.pop_back();
     return s;
 }
@@ -251,8 +256,10 @@ std::string plain_spelling(std::string path) {
 
 std::optional<located> locate(const std::filesystem::path& name) {
     // The plain spelling first: a C++ library with POSIX's rules reads the
-    // leading `//' of `//?/C:/...' as `/' when it normalizes the name.
-    const auto whole = mcpplibs::os::fs::absolute(from_utf8(plain_spelling(slashed(generic_utf8(name)))));
+    // leading `//' of `//?/C:/...' as `/' when it normalizes the name. With its
+    // last separator, which the root of a drive is told by: `C:' is no root, and
+    // was made absolute as a name in the working directory.
+    const auto whole = mcpplibs::os::fs::absolute(from_utf8(plain_spelling(forward(generic_utf8(name)))));
     const std::string path = slashed(generic_utf8(whole.lexically_normal()));
     const bool fold = conventions().case_insensitive_names;
     std::optional<located> best;
