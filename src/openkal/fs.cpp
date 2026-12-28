@@ -123,7 +123,7 @@ owner windows_owner(const std::filesystem::path& node) {
 
 }  // namespace
 
-// A name is the directory's: until 0.4.26 this answered success and did nothing,
+// A name is the directory's: until 0.4.27 this answered success and did nothing,
 // and a name that was given by a rename was lost with the power (measured on ext4:
 // the file was whole beneath its scratch name, and its own name led to the one
 // before it). openkal is asked for the directory since its 0.27.6. A loader that

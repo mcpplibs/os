@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.26
+## 0.4.27
 
 - **In an ok image `fs::sync` makes durable what it is asked to.** It answered
   success there and did nothing, for a file and for a directory. `write_atomic`
@@ -13,6 +13,14 @@
   flushed, which brings the names with it on a volume with one log for all that
   changes (ext4, XFS and btrfs, and not F2FS) and is promised by none. A native program is as it
   was.
+
+## 0.4.26
+
+- **The root of a drive is located.** `fs::locate` took the last separator of a
+  name away before it made the name absolute, and `C:/` became `C:`, a name in
+  the working directory. No program was started in the root of a drive, and none
+  by a program whose own working directory is one: `starting ... in C:/: invalid
+  argument`.
 
 ## 0.4.25
 
