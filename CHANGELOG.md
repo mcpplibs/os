@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.26
+
+- **The root of a drive is located.** `fs::locate` took the last separator of a
+  name away before it made the name absolute, and `C:/` became `C:`, a name in
+  the working directory. No program was started in the root of a drive, and none
+  by a program whose own working directory is one: `starting ... in C:/: invalid
+  argument`.
+
 ## 0.4.25
 
 - **A tree that holds a link to nothing is copied.** `fs::copy_tree` asked what a

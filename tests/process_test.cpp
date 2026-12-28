@@ -750,6 +750,18 @@ UTest process_given_streams_test{"process_given_streams", [] {
     expect(!none && none.error().code == os::errc::invalid) << "and a stream that is not held";
 }};
 
+// A program is started in the root of the file system, `C:/' on Windows (0.4.26).
+UTest process_in_a_root_test{"process_in_a_root", [] {
+    auto o = copy_of_self("say");
+    o.cwd = std::filesystem::current_path().root_path();
+    if (!os::fs::locate(o.cwd)) return;
+    o.out = os::process::stdio::null;
+    auto started = os::process::process::spawn(o);
+    expect(fatal(started.has_value())) << o.cwd.string() << (started ? "" : ": " + started.error().message());
+    const auto st = started->wait();
+    expect(st && st->code == 0);
+}};
+
 // A program waited for in one thread is ended from another (0.4.13): the call that ends it does not
 // wait for the end it asks for, and the wait then sees it.
 UTest process_ended_while_waited_test{"process_ended_while_waited", [] {
