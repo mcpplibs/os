@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.27
+
+- **In an ok image `fs::sync` makes durable what it is asked to.** It answered
+  success there and did nothing, for a file and for a directory. `write_atomic`
+  flushes what it writes and then renames it, so after a loss of power the file
+  could be whole beneath its scratch name while its own name led to the one
+  before it, though `sync` of the directory had succeeded: 15 of 15 cuts in a
+  machine with an ext4, and none of 15 now. A directory is asked for by
+  openkal's `kal_fs_flush_dir` (0.27.6), imported weakly: the image runs on a
+  loader that is older, and there a file is made in the directory, removed and
+  flushed, which brings the names with it on a volume with one log for all that
+  changes (ext4, XFS and btrfs, and not F2FS) and is promised by none. A native program is as it
+  was.
+
 ## 0.4.26
 
 - **The root of a drive is located.** `fs::locate` took the last separator of a

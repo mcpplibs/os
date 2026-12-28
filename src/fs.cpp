@@ -372,6 +372,55 @@ result<void> write_atomic(const std::filesystem::path& file, std::string_view by
     return {};
 }
 
+namespace sys {
+result<void> flush(const std::filesystem::path& file) {
+    const std::string doing = std::format("making {} durable", generic_utf8(file));
+    auto l = where(file, doing);
+    if (!l) return std::unexpected(l.error());
+    opened_file f;
+    // Windows flushes through a handle that may write, and the others through any.
+    int rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), kal::fs::open::write.bits, &f.f);
+    if (rc != kal_ok) rc = kal_fs_open(dir_of(*l), l->relative.data(), l->relative.size(), kal::fs::open::read.bits, &f.f);
+    if (rc == kal_ok) rc = kal_stream_flush(kal::fs::stream_of(f.f));
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    return {};
+}
+
+result<bool> flush_names(const std::filesystem::path& directory, int (*commit)(std::uintptr_t, int otherwise)) {
+    const std::string doing = std::format("making {} durable", generic_utf8(directory));
+    auto l = where(directory, doing);
+    if (!l) return std::unexpected(l.error());
+    kal_dir d = dir_of(*l);
+    const bool opened = l->relative != ".";
+    int rc = opened ? kal_fs_open_dir(dir_of(*l), l->relative.data(), l->relative.size(), &d) : kal_ok;
+    if (rc == kal_ok) {
+        rc = commit(d.h, kal_err_not_supported);
+        if (opened) kal::fs::close(d);
+    }
+    if (rc == kal_err_not_supported || rc == kal_err_permission) return false;
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    return true;
+}
+
+result<void> flush_by_a_file(const std::filesystem::path& directory) {
+    const std::string doing = std::format("making {} durable", generic_utf8(directory));
+    auto l = where(directory / ".sync", doing);
+    if (!l) return std::unexpected(l.error());
+    const std::string mark = l->relative + unique_suffix();
+    opened_file f;
+    const auto flags = kal::fs::open::write | kal::fs::open::create | kal::fs::open::exclusive;
+    int rc = kal_fs_open(dir_of(*l), mark.data(), mark.size(), flags.bits, &f.f);
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    // Where a volume does not take away the name of an open file, it goes afterwards.
+    const bool gone = kal_fs_remove(dir_of(*l), mark.data(), mark.size()) == kal_ok;
+    rc = kal_stream_flush(kal::fs::stream_of(f.f));
+    kal::fs::close(f.f); f.f = {};
+    if (!gone) kal_fs_remove(dir_of(*l), mark.data(), mark.size());
+    if (rc != kal_ok) return std::unexpected(from_kal(rc, doing));
+    return {};
+}
+}  // namespace sys
+
 result<published> publish(const std::filesystem::path& file, std::string_view bytes) {
     const std::string doing = std::format("publishing {}", generic_utf8(file));
     auto l = where(file, "publishing");
