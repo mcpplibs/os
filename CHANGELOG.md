@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.28
+
+- **On a system that starts images itself the memory is known.** Such a system
+  has Linux's conventions and none of the kernel's files, and `memory` and
+  `memory_available` answered nothing in an image there; openkal's
+  `kal_memory_info` is asked where the files say nothing. In the system of a
+  page, mcpp started as many compilers as there are processors and said on every
+  build that the memory is not known.
+
 ## 0.4.27
 
 - **In an ok image `fs::sync` makes durable what it is asked to.** It answered
