@@ -6,7 +6,9 @@
 // image reads as a program on Linux does); elsewhere openkal states the
 // memory (kal_memory_info: on macOS the memory-pressure level, on Windows the
 // system's figures, each what a native build reads). The answer is then this
-// library's, whatever okrun loads the image.
+// library's, whatever okrun loads the image. A system that starts images
+// itself has Linux's conventions (`host()') and none of the kernel's files:
+// openkal answers there too (0.4.28).
 module mcpplibs.os.machine;
 
 import std;
@@ -21,14 +23,16 @@ namespace mcpplibs::os::machine {
 std::string arch() { return std::string(name(ARCH)); }
 
 std::optional<std::uint64_t> memory() {
-    if (host() == platform::linux) return linux::allowed().memory;
+    if (host() == platform::linux)
+        if (const auto allowed = linux::allowed().memory) return allowed;
     const auto s = kal::memory_status();
     if (!(s.present & kal::mstatus::total) || s.total_bytes == 0) return std::nullopt;
     return s.total_bytes;
 }
 
 std::optional<std::uint64_t> memory_available() {
-    if (host() == platform::linux) return linux::allowed().memory_available;
+    if (host() == platform::linux)
+        if (const auto allowed = linux::allowed().memory_available) return allowed;
     const auto s = kal::memory_status();
     if (!(s.present & kal::mstatus::available)) return std::nullopt;
     return s.available_bytes;
